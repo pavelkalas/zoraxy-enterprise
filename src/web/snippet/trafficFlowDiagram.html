@@ -9,58 +9,74 @@
     <script src="../script/utils.js"></script>
     <style>
         :root {
-            --bg-canvas: #f7f8fc;
+            color-scheme: light;
+            --bg-canvas: #f4f7fc;
+            --surface: rgba(255,255,255,0.86);
+            --surface-strong: #ffffff;
+            --surface-border: rgba(74, 91, 128, 0.13);
             --node-proxy-bg: #ffffff;
-            --node-proxy-border: #4b75ff;
+            --node-proxy-border: #5478ff;
             --node-upstream-bg: #ffffff;
-            --node-upstream-border: #f47847;
-            --node-disabled-border: #cccccc;
-            --node-disabled-bg: #f3f3f3;
-            --text-primary: #222;
-            --text-secondary: #666;
-            --text-count: #4b75ff;
-            --edge-color: #4b75ff;
-            --edge-upstream-color: #f47847;
-            --internet-fill: #4b75ff;
-            --shadow: 0 2px 8px rgba(0,0,0,0.10);
+            --node-upstream-border: #21b8a6;
+            --node-disabled-border: #a7b0c1;
+            --node-disabled-bg: #eef1f7;
+            --text-primary: #15213a;
+            --text-secondary: #64718a;
+            --text-count: #315ff4;
+            --edge-color: #5379ff;
+            --edge-upstream-color: #20b7a4;
+            --internet-fill: #315ff4;
+            --accent-glow: rgba(82, 116, 255, 0.18);
+            --shadow: 0 18px 48px rgba(27, 45, 87, 0.10);
         }
 
         body.darkTheme {
-            --bg-canvas: #1a1a2e;
-            --node-proxy-bg: #16213e;
-            --node-proxy-border: #4b75ff;
-            --node-upstream-bg: #16213e;
-            --node-upstream-border: #f7c915;
-            --node-disabled-border: #444;
-            --node-disabled-bg: #252540;
-            --text-primary: #e0e0e0;
-            --text-secondary: #aaa;
-            --text-count: #7b9fff;
-            --edge-color: #4b75ff;
-            --edge-upstream-color: #f7c915;
-            --internet-fill: #4b75ff;
-            --shadow: 0 2px 12px rgba(0,0,0,0.4);
+            color-scheme: dark;
+            --bg-canvas: #0c1222;
+            --surface: rgba(18, 27, 48, 0.82);
+            --surface-strong: #121b30;
+            --surface-border: rgba(155, 176, 226, 0.13);
+            --node-proxy-bg: #141f37;
+            --node-proxy-border: #7692ff;
+            --node-upstream-bg: #141f37;
+            --node-upstream-border: #43d4bd;
+            --node-disabled-border: #526078;
+            --node-disabled-bg: #1a2539;
+            --text-primary: #edf2ff;
+            --text-secondary: #9aa8c3;
+            --text-count: #9bb0ff;
+            --edge-color: #7a94ff;
+            --edge-upstream-color: #47d6c1;
+            --internet-fill: #496fff;
+            --accent-glow: rgba(72, 105, 255, 0.20);
+            --shadow: 0 20px 58px rgba(0,0,0,0.30);
         }
 
         * { box-sizing: border-box; }
 
         body {
             margin: 0;
-            padding: 0;
+            padding: 0 0 4px;
             background: var(--bg-canvas);
             color: var(--text-primary);
-            height: 100vh;
+            min-height: 100vh;
             overflow: hidden;
             display: flex;
             flex-direction: column;
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+            -webkit-font-smoothing: antialiased;
+            text-rendering: geometricPrecision;
+            background-image:
+                radial-gradient(ellipse at 8% 0%, var(--accent-glow), transparent 34%),
+                radial-gradient(ellipse at 94% 10%, rgba(32, 183, 164, 0.08), transparent 28%);
         }
 
         #diagram-toolbar {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 16px;
-            padding: 14px 16px 8px;
+            gap: 18px;
+            padding: 17px 20px 12px;
             flex: 0 0 auto;
         }
 
@@ -68,70 +84,237 @@
             min-width: 0;
         }
 
+        .heading-title-row {
+            display: flex;
+            align-items: center;
+            gap: 11px;
+        }
+
+        .heading-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 38px;
+            height: 38px;
+            flex: 0 0 auto;
+            border: 1px solid rgba(108, 136, 255, 0.27);
+            border-radius: 12px;
+            background: linear-gradient(145deg, rgba(91, 123, 255, 0.18), rgba(32, 183, 164, 0.12));
+            color: var(--edge-color);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.22);
+        }
+
+        .heading-icon i {
+            margin: 0;
+            font-size: 15px;
+        }
+
         .diagram-heading h2 {
             margin: 0;
-            font-size: 17px;
-            line-height: 1.25;
+            font-size: clamp(18px, 2vw, 23px);
+            line-height: 1.15;
+            letter-spacing: -0.035em;
             color: var(--text-primary);
         }
 
         .diagram-heading p {
-            margin: 4px 0 0;
+            margin: 6px 0 0;
             font-size: 12px;
+            line-height: 1.4;
             color: var(--text-secondary);
+        }
+
+        .diagram-toolbar-controls {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            flex: 0 0 auto;
+        }
+
+        .live-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 8px 10px;
+            border: 1px solid rgba(40, 190, 154, 0.23);
+            border-radius: 999px;
+            background: rgba(40, 190, 154, 0.08);
+            color: #22a885;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.055em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        .live-indicator {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #27c69a;
+            box-shadow: 0 0 0 3px rgba(39, 198, 154, 0.14);
+            animation: livePulse 1.8s ease-out infinite;
+        }
+
+        @keyframes livePulse {
+            0%, 100% { box-shadow: 0 0 0 3px rgba(39, 198, 154, 0.12); }
+            50% { box-shadow: 0 0 0 6px rgba(39, 198, 154, 0.03); }
         }
 
         #domain-filter {
             width: min(390px, 48vw);
-            min-width: 220px;
-            padding: 9px 12px;
-            border: 1px solid rgba(128,128,128,0.3);
-            border-radius: 8px;
-            background: var(--node-proxy-bg);
+            min-width: 200px;
+            padding: 10px 38px 10px 13px;
+            border: 1px solid var(--surface-border);
+            border-radius: 12px;
+            outline: none;
+            background-color: var(--surface-strong);
             color: var(--text-primary);
             font: inherit;
+            font-size: 12px;
+            box-shadow: 0 5px 16px rgba(22, 38, 72, 0.06);
+            transition: border-color 0.18s, box-shadow 0.18s;
+        }
+
+        #domain-filter:focus {
+            border-color: var(--edge-color);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+
+        #graph-details {
+            position: absolute;
+            z-index: 20;
+            top: 12px;
+            right: 14px;
+        }
+
+        #graph-details-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            min-height: 34px;
+            padding: 0 11px;
+            border: 1px solid var(--surface-border);
+            border-radius: 10px;
+            background: var(--surface-strong);
+            color: var(--text-primary);
+            box-shadow: 0 8px 20px rgba(21, 38, 75, 0.10);
+            font: inherit;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        #graph-details-toggle:hover,
+        #graph-details-toggle[aria-expanded="true"] {
+            border-color: var(--edge-color);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+
+        #graph-details-menu {
+            position: absolute;
+            top: calc(100% + 7px);
+            right: 0;
+            display: grid;
+            gap: 4px;
+            width: 218px;
+            padding: 9px;
+            border: 1px solid var(--surface-border);
+            border-radius: 12px;
+            background: var(--surface-strong);
+            box-shadow: var(--shadow);
+        }
+
+        #graph-details-menu[hidden] {
+            display: none;
+        }
+
+        .graph-detail-option {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            min-height: 34px;
+            padding: 6px 8px;
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 11px;
+            cursor: pointer;
+        }
+
+        .graph-detail-option:hover {
+            background: var(--bg-canvas);
+        }
+
+        .graph-detail-option input {
+            width: 14px;
+            height: 14px;
+            margin: 0;
+            accent-color: #567bff;
+            cursor: pointer;
         }
 
         #diagram-summary {
             display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 10px;
-            padding: 0 16px 12px;
+            grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+            gap: 9px;
+            padding: 0 20px 13px;
             flex: 0 0 auto;
         }
 
         .diagram-summary-card {
+            position: relative;
             min-width: 0;
-            padding: 10px 12px;
-            border: 1px solid rgba(128,128,128,0.2);
-            border-radius: 9px;
-            background: var(--node-proxy-bg);
+            overflow: hidden;
+            padding: 11px 13px 10px;
+            border: 1px solid var(--surface-border);
+            border-radius: 13px;
+            background: var(--surface);
+            box-shadow: 0 8px 22px rgba(21, 38, 75, 0.045);
+            animation: cardReveal 0.28s ease both;
+        }
+
+        .diagram-summary-card::before {
+            position: absolute;
+            inset: 0 auto 0 0;
+            width: 3px;
+            content: "";
+            background: linear-gradient(180deg, #6f8dff, #28c6b0);
+            opacity: 0.9;
+        }
+
+        @keyframes cardReveal {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
         }
 
         .diagram-summary-label {
             display: block;
-            font-size: 11px;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.035em;
             color: var(--text-secondary);
         }
 
         .diagram-summary-value {
             display: block;
-            margin-top: 3px;
+            margin-top: 4px;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            font-size: 18px;
-            font-weight: 700;
+            font-size: 21px;
+            line-height: 1.1;
+            font-weight: 750;
+            letter-spacing: -0.04em;
             color: var(--text-primary);
         }
 
         .diagram-summary-note {
             display: block;
-            margin-top: 2px;
+            margin-top: 4px;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            font-size: 10px;
+            font-size: 9px;
             color: var(--text-secondary);
         }
 
@@ -139,8 +322,8 @@
             #diagram-toolbar {
                 align-items: stretch;
                 flex-direction: column;
-                gap: 10px;
-                padding: 12px 12px 8px;
+                gap: 9px;
+                padding: 13px 14px 9px;
             }
 
             #domain-filter {
@@ -148,18 +331,30 @@
                 min-width: 0;
             }
 
+            .diagram-toolbar-controls {
+                width: 100%;
+            }
+
             #diagram-summary {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
-                padding: 0 12px 10px;
+                padding: 0 14px 10px;
                 gap: 7px;
             }
 
             .diagram-summary-card {
-                padding: 8px 10px;
+                padding: 9px 11px;
             }
 
             .diagram-summary-value {
-                font-size: 16px;
+                font-size: 18px;
+            }
+
+        }
+
+        @media (max-width: 420px) {
+            #graph-details {
+                top: 9px;
+                right: 9px;
             }
         }
 
@@ -167,12 +362,13 @@
             position: relative;
             width: 100%;
             flex: 1 1 auto;
-            min-height: 380px;
+            min-height: 0;
             overflow: hidden;
             cursor: grab;
             user-select: none;
             -webkit-user-select: none;
             background: var(--bg-canvas);
+            touch-action: none;
         }
 
         #diagram-wrapper.dragging {
@@ -184,7 +380,6 @@
             top: 0;
             left: 0;
             transform-origin: 0 0;
-            will-change: transform;
         }
 
         #grid-bg {
@@ -195,20 +390,23 @@
             height: 20000px;
             pointer-events: none;
             background-image:
-                linear-gradient(rgba(128,128,128,0.12) 1.5px, transparent 1.5px),
-                linear-gradient(90deg, rgba(128,128,128,0.12) 1.5px, transparent 1.5px);
-            background-size: 40px 40px;
+                linear-gradient(rgba(128,128,128,0.08) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(128,128,128,0.08) 1px, transparent 1px);
+            background-size: 48px 48px;
         }
 
         body.darkTheme #grid-bg {
             background-image:
-                linear-gradient(rgba(255,255,255,0.07) 1.5px, transparent 1.5px),
-                linear-gradient(90deg, rgba(255,255,255,0.07) 1.5px, transparent 1.5px);
+                linear-gradient(rgba(255,255,255,0.045) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.045) 1px, transparent 1px);
         }
 
         #diagram-canvas {
             display: block;
             position: relative;
+            overflow: visible;
+            shape-rendering: geometricPrecision;
+            text-rendering: geometricPrecision;
         }
 
         #zoom-controls {
@@ -218,19 +416,20 @@
             display: flex;
             align-items: center;
             gap: 0;
-            background: var(--node-proxy-bg);
-            border: 1px solid rgba(128,128,128,0.25);
-            border-radius: 8px;
+            background: var(--surface-strong);
+            border: 1px solid var(--surface-border);
+            border-radius: 12px;
             box-shadow: var(--shadow);
             overflow: hidden;
             z-index: 100;
             user-select: none;
             -webkit-user-select: none;
+            backdrop-filter: blur(14px);
         }
 
         .zoom-btn {
-            width: 30px;
-            height: 30px;
+            width: 36px;
+            height: 36px;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -240,7 +439,7 @@
             font-size: 17px;
             font-weight: 700;
             color: var(--text-primary);
-            transition: background 0.15s;
+            transition: background 0.15s, color 0.15s;
             padding: 0;
             line-height: 1;
         }
@@ -254,18 +453,18 @@
         }
 
         #zoom-label {
-            font-size: 11px;
-            font-weight: 600;
+            font-size: 10px;
+            font-weight: 750;
             color: var(--text-secondary);
-            min-width: 40px;
+            min-width: 44px;
             text-align: center;
             pointer-events: none;
         }
 
         .zoom-divider {
             width: 1px;
-            height: 18px;
-            background: rgba(128,128,128,0.2);
+            height: 20px;
+            background: var(--surface-border);
         }
 
         /* SVG Node Styles */
@@ -328,19 +527,25 @@
         }
 
         .node-title {
+            font-family: inherit;
             font-size: 12px;
-            font-weight: 600;
+            font-weight: 700;
+            letter-spacing: -0.015em;
             fill: var(--text-primary);
         }
 
         .node-subtitle {
+            font-family: inherit;
             font-size: 10px;
+            font-weight: 600;
             fill: var(--text-secondary);
         }
 
         .node-count {
+            font-family: inherit;
             font-size: 11px;
-            font-weight: 700;
+            font-weight: 750;
+            letter-spacing: -0.01em;
             fill: var(--text-count);
         }
 
@@ -355,7 +560,7 @@
         .flow-edge {
             fill: none;
             stroke-linecap: round;
-            opacity: 0.75;
+            opacity: 0.62;
         }
 
         .flow-edge-internet {
@@ -392,9 +597,9 @@
         .flow-dash {
             fill: none;
             stroke-linecap: round;
-            opacity: 0.9;
-            stroke-dasharray: 1 20;
-            animation: flowDash 1.4s linear infinite;
+            opacity: 0.98;
+            stroke-dasharray: 3.2 21;
+            animation: flowDash 1.25s linear infinite;
         }
 
         .flow-dash-internet {
@@ -429,30 +634,37 @@
             right: 14px;
             display: flex;
             flex-direction: column;
-            gap: 0.45em;
-            background: var(--node-proxy-bg);
-            border: 1px solid rgba(128,128,128,0.25);
-            border-radius: 8px;
+            gap: 6px;
+            background: var(--surface);
+            border: 1px solid var(--surface-border);
+            border-radius: 12px;
             box-shadow: var(--shadow);
-            padding: 8px 12px;
+            padding: 9px 11px;
             z-index: 100;
             user-select: none;
             -webkit-user-select: none;
-            font-size: 0.78em;
+            font-size: 10px;
             color: var(--text-secondary);
+            backdrop-filter: blur(14px);
+        }
+
+        @media (max-width: 700px) {
+            #legend-overlay {
+                display: none;
+            }
         }
 
         .legend-item {
             display: flex;
             align-items: center;
-            gap: 0.5em;
-            white-space: nowrap;
+            gap: 7px;
+            line-height: 1.25;
         }
 
         .legend-line {
-            width: 24px;
-            height: 4px;
-            border-radius: 2px;
+            width: 19px;
+            height: 3px;
+            border-radius: 999px;
             flex-shrink: 0;
         }
 
@@ -472,12 +684,20 @@
     <div id="noDataMsg" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:200;display:none;"><i class="info circle icon"></i> No proxy rules match this filter.</div>
     <div id="diagram-toolbar">
         <div class="diagram-heading">
-            <h2>Traffic flow by website</h2>
-            <p>Today's requests and configured upstreams · choose one site or a whole domain group</p>
+            <div class="heading-title-row">
+                <span class="heading-icon"><i class="share alternate icon"></i></span>
+                <div>
+                    <h2>Traffic flow</h2>
+                    <p>Live view of requests moving through your proxy routes.</p>
+                </div>
+            </div>
         </div>
-        <select id="domain-filter" aria-label="Filter traffic diagram by website">
-            <option value="all">All websites</option>
-        </select>
+        <div class="diagram-toolbar-controls">
+            <span class="live-badge"><span class="live-indicator"></span> Live map</span>
+            <select id="domain-filter" aria-label="Filter traffic diagram by website">
+                <option value="all">All websites</option>
+            </select>
+        </div>
     </div>
     <div id="diagram-summary" aria-live="polite">
         <div class="diagram-summary-card">
@@ -496,15 +716,35 @@
             <span class="diagram-summary-note" id="summaryUpstreamsNote">configured for selection</span>
         </div>
         <div class="diagram-summary-card">
-            <span class="diagram-summary-label">Protection state</span>
+            <span class="diagram-summary-label">Rule status</span>
             <strong class="diagram-summary-value" id="summaryProtection">-</strong>
             <span class="diagram-summary-note" id="summaryProtectionNote">for selected website(s)</span>
+        </div>
+        <div class="diagram-summary-card">
+            <span class="diagram-summary-label">TLS upstreams</span>
+            <strong class="diagram-summary-value" id="summaryTls">-</strong>
+            <span class="diagram-summary-note">configured with encrypted transport</span>
         </div>
     </div>
     <div id="diagram-wrapper">
         <div id="diagram-pan-container">
             <div id="grid-bg"></div>
             <svg id="diagram-canvas"></svg>
+        </div>
+        <div id="graph-details">
+            <button id="graph-details-toggle" type="button" aria-expanded="false" aria-controls="graph-details-menu">
+                <i class="sliders horizontal icon" aria-hidden="true"></i> Graph details
+            </button>
+            <div id="graph-details-menu" role="group" aria-label="Optional graph details" hidden>
+                <label class="graph-detail-option">
+                    <input type="checkbox" data-graph-detail="upstreamUsage">
+                    <span>Upstream target usage</span>
+                </label>
+                <label class="graph-detail-option">
+                    <input type="checkbox" data-graph-detail="weights">
+                    <span>Load-balancer weights</span>
+                </label>
+            </div>
         </div>
         <div id="zoom-controls">
             <button class="zoom-btn" id="btn-zoom-out" title="Zoom out">&#8722;</button>
@@ -557,6 +797,40 @@
     let _lastData = null; // cache of the most recent API payload for re-render on rotate
     let _diagramRequestPending = false;
     let _hasLoadedDiagram = false;
+    let _zoomRenderFrame = 0;
+    const GRAPH_DETAILS_KEY = "zoraxy_trafficflow_graph_preferences";
+    const DEFAULT_GRAPH_DETAILS = {
+        upstreamUsage: false,
+        weights: false
+    };
+    let graphDetails = Object.assign({}, DEFAULT_GRAPH_DETAILS);
+
+    try {
+        const savedGraphDetails = JSON.parse(localStorage.getItem(GRAPH_DETAILS_KEY) || "{}");
+        for (const key of Object.keys(DEFAULT_GRAPH_DETAILS)) {
+            if (typeof savedGraphDetails[key] === "boolean") {
+                graphDetails[key] = savedGraphDetails[key];
+            }
+        }
+    } catch (error) {
+        console.warn("Unable to load traffic graph preferences:", error);
+    }
+
+    function syncGraphDetails() {
+        document.querySelectorAll("#graph-details-menu input[data-graph-detail]").forEach(input => {
+            input.checked = !!graphDetails[input.dataset.graphDetail];
+        });
+    }
+
+    function updateGraphDetail(input) {
+        graphDetails[input.dataset.graphDetail] = input.checked;
+        try {
+            localStorage.setItem(GRAPH_DETAILS_KEY, JSON.stringify(graphDetails));
+        } catch (error) {
+            console.warn("Unable to save traffic graph preferences:", error);
+        }
+        if (_lastData) renderDiagram(_lastData);
+    }
 
     function populateDomainFilter(proxies) {
         const filter = document.getElementById("domain-filter");
@@ -616,22 +890,28 @@
                 if (current) {
                     current.uses++;
                     if (!upstream.inactive) current.inactive = false;
+                    current.requireTLS = current.requireTLS || !!upstream.requireTLS;
                 } else {
-                    upstreams.set(upstream.origin, { uses: 1, inactive: !!upstream.inactive });
+                    upstreams.set(upstream.origin, {
+                        uses: 1,
+                        inactive: !!upstream.inactive,
+                        requireTLS: !!upstream.requireTLS
+                    });
                 }
             }
         }
         const activeUpstreams = Array.from(upstreams.values()).filter(upstream => !upstream.inactive).length;
+        const tlsUpstreams = Array.from(upstreams.values()).filter(upstream => upstream.requireTLS).length;
+        const disabledCount = proxies.filter(proxy => proxy.disabled).length;
 
         document.getElementById("summaryRequests").textContent = fmtCount(requestCount);
         document.getElementById("summaryRules").textContent = String(proxies.length);
         document.getElementById("summaryRulesNote").textContent = `${enabledCount} enabled · ${proxies.length - enabledCount} disabled`;
         document.getElementById("summaryUpstreams").textContent = String(upstreams.size);
         document.getElementById("summaryUpstreamsNote").textContent = `${activeUpstreams} active · ${upstreams.size - activeUpstreams} inactive`;
-        document.getElementById("summaryProtection").textContent = underAttackCount ? "Active" : "Normal";
-        document.getElementById("summaryProtectionNote").textContent = underAttackCount
-            ? `${underAttackCount} website${underAttackCount === 1 ? "" : "s"} showing protection`
-            : "No selected website is under attack";
+        document.getElementById("summaryProtection").textContent = `${enabledCount}/${proxies.length}`;
+        document.getElementById("summaryProtectionNote").textContent = `${disabledCount} disabled · ${underAttackCount} protected`;
+        document.getElementById("summaryTls").textContent = String(tlsUpstreams);
     }
 
     /* SVG namespace helper */
@@ -691,7 +971,8 @@
             x: x + 10, y: y + 19,
             class: "node-title"
         });
-        titleEl.textContent = truncate(proxy.domain, proxy.underAttack ? 14 : 22);
+        const titleLength = (proxy.disabled || proxy.underAttack) ? 13 : 22;
+        titleEl.textContent = truncate(proxy.domain, titleLength);
         g.appendChild(titleEl);
 
         // Status / disabled / under-attack badge
@@ -731,22 +1012,37 @@
         }));
 
         const titleEl = svgEl("text", { x: x + 10, y: y + 17, class: "node-title" });
-        titleEl.textContent = truncate(upstream.origin, 20);
+        const hasBadge = upstream.inactive ||
+            upstream.requireTLS ||
+            (graphDetails.weights && upstream.weights && upstream.weights.size > 0);
+        titleEl.textContent = truncate(upstream.origin, hasBadge ? 12 : 20);
         g.appendChild(titleEl);
 
-        if (upstream.inactive) {
+        const badges = [];
+        if (upstream.inactive) badges.push("inactive");
+        if (upstream.requireTLS) badges.push("TLS");
+        if (badges.length > 0) {
             const badge = svgEl("text", { x: x + UPSTREAM_W - 10, y: y + 17, class: "node-subtitle", "text-anchor": "end" });
-            badge.textContent = "inactive";
-            g.appendChild(badge);
-        } else if (upstream.requireTLS) {
-            const badge = svgEl("text", { x: x + UPSTREAM_W - 10, y: y + 17, class: "node-subtitle", "text-anchor": "end" });
-            badge.textContent = "TLS";
+            badge.textContent = badges.join(" · ");
             g.appendChild(badge);
         }
 
-        const countEl = svgEl("text", { x: x + 10, y: y + 34, class: "node-count" });
-        countEl.textContent = upstream.uses + " proxy target" + (upstream.uses === 1 ? "" : "s");
-        g.appendChild(countEl);
+        if (graphDetails.upstreamUsage) {
+            const countEl = svgEl("text", { x: x + 10, y: y + 34, class: "node-count" });
+            countEl.textContent = upstream.uses + " proxy target" + (upstream.uses === 1 ? "" : "s");
+            g.appendChild(countEl);
+        }
+        if (graphDetails.weights && upstream.weights && upstream.weights.size > 0) {
+            const weightEl = svgEl("text", {
+                x: x + UPSTREAM_W - 10,
+                y: y + 34,
+                class: "node-subtitle",
+                "text-anchor": "end"
+            });
+            const weights = Array.from(upstream.weights).sort((a, b) => a - b);
+            weightEl.textContent = "Weight " + weights.slice(0, 3).join(", ") + (weights.length > 3 ? "…" : "");
+            g.appendChild(weightEl);
+        }
 
         return g;
     }
@@ -910,12 +1206,15 @@
                     const existing = upstreamMap.get(us.origin);
                     existing.uses++;
                     if (!us.inactive) existing.inactive = false;
+                    existing.requireTLS = existing.requireTLS || !!us.requireTLS;
+                    existing.weights.add(Number(us.weight) || 0);
                 } else {
                     upstreamMap.set(us.origin, {
                         origin:       us.origin,
                         requireTLS:   us.requireTLS,
                         inactive:     us.inactive,
                         uses:         1,
+                        weights:      new Set([Number(us.weight) || 0]),
                         rowIndex:     -1, // assigned below
                     });
                 }
@@ -1044,6 +1343,8 @@
             const usTL = toXY(upstreamX, upstreamCrossCenter - upstreamCrossExtent / 2);
             nodeGroup.appendChild(buildUpstreamNode(dedupedUs, usTL.x, usTL.y));
         }
+
+        applyZoom();
     }
 
     /* Fetch traffic map from API and trigger diagram render */
@@ -1060,7 +1361,7 @@
             _lastData = data;
             renderDiagram(data);
             document.querySelector(".diagram-heading p").textContent =
-                "Today's requests and configured upstreams · choose one site or a whole domain group";
+                "Follow request volume across proxy targets and their upstream services.";
             _hasLoadedDiagram = true;
             if (_firstLoad) {
                 _firstLoad = false;
@@ -1082,10 +1383,11 @@
     function recenterDiagram() {
         const wEl = document.getElementById("diagram-wrapper");
         const c = document.getElementById("diagram-canvas");
+        applyZoom();
         const svgW = parseFloat(c.getAttribute("width") || 0);
         const svgH = parseFloat(c.getAttribute("height") || 0);
-        panX = (wEl.clientWidth  - svgW * zoom) / 2;
-        panY = (wEl.clientHeight - svgH * zoom) / 2;
+        panX = (wEl.clientWidth  - svgW) / 2;
+        panY = (wEl.clientHeight - svgH) / 2;
         applyTransform();
     }
 
@@ -1119,11 +1421,31 @@
         return String(n);
     }
 
-    /* Apply current pan/zoom transform to the pan container */
+    /* Resize the SVG viewport so zoom is re-rendered as crisp vector content. */
+    function applyZoom() {
+        const svg = document.getElementById("diagram-canvas");
+        const viewBox = svg.viewBox.baseVal;
+        if (viewBox.width > 0 && viewBox.height > 0) {
+            svg.setAttribute("width", Math.round(viewBox.width * zoom));
+            svg.setAttribute("height", Math.round(viewBox.height * zoom));
+        }
+        document.getElementById("grid-bg").style.backgroundSize = `${48 * zoom}px ${48 * zoom}px`;
+    }
+
+    /* Apply the current pan position to the pan container. */
     function applyTransform() {
         const container = document.getElementById("diagram-pan-container");
-        container.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+        container.style.transform = `translate(${panX}px, ${panY}px)`;
         document.getElementById("zoom-label").textContent = Math.round(zoom * 100) + "%";
+    }
+
+    function scheduleZoomRedraw() {
+        if (_zoomRenderFrame) return;
+        _zoomRenderFrame = requestAnimationFrame(() => {
+            _zoomRenderFrame = 0;
+            if (_lastData) renderDiagram(_lastData);
+            applyTransform();
+        });
     }
 
     /* Zoom to a new level, centered on viewport point (ox, oy) */
@@ -1132,10 +1454,11 @@
         if (ox === undefined) ox = wrapper.clientWidth / 2;
         if (oy === undefined) oy = wrapper.clientHeight / 2;
         const clamped = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, newZoom));
+        if (clamped === zoom) return;
         panX = ox - (ox - panX) * (clamped / zoom);
         panY = oy - (oy - panY) * (clamped / zoom);
         zoom = clamped;
-        applyTransform();
+        scheduleZoomRedraw();
     }
 
     function zoomIn()  { zoomTo(zoom + ZOOM_STEP); }
@@ -1149,7 +1472,7 @@
     let _dragging = false, _dragSX = 0, _dragSY = 0, _panSX = 0, _panSY = 0;
 
     _wrapper.addEventListener("mousedown", e => {
-        if (e.target.closest("#zoom-controls")) return;
+        if (e.target.closest("#zoom-controls, #graph-details")) return;
         _dragging = true;
         _dragSX = e.clientX; _dragSY = e.clientY;
         _panSX = panX;       _panSY = panY;
@@ -1171,6 +1494,7 @@
 
     /* Scroll-wheel zoom toward cursor position */
     _wrapper.addEventListener("wheel", e => {
+        if (e.target.closest("#graph-details")) return;
         e.preventDefault();
         const rect = _wrapper.getBoundingClientRect();
         const ox = e.clientX - rect.left;
@@ -1182,7 +1506,7 @@
     let _tSX = 0, _tSY = 0, _pinchDist = 0, _pinchZoom = 1, _pinchMX = 0, _pinchMY = 0;
 
     _wrapper.addEventListener("touchstart", e => {
-        if (e.target.closest("#zoom-controls")) return;
+        if (e.target.closest("#zoom-controls, #graph-details")) return;
         if (e.touches.length === 1) {
             _tSX = e.touches[0].clientX; _tSY = e.touches[0].clientY;
             _panSX = panX; _panSY = panY;
@@ -1199,6 +1523,7 @@
     }, { passive: false });
 
     _wrapper.addEventListener("touchmove", e => {
+        if (e.target.closest("#zoom-controls, #graph-details")) return;
         if (e.touches.length === 1) {
             panX = _panSX + (e.touches[0].clientX - _tSX);
             panY = _panSY + (e.touches[0].clientY - _tSY);
@@ -1244,6 +1569,41 @@
         zoom = 1;
         recenterDiagram();
     });
+
+    const graphDetailsToggle = document.getElementById("graph-details-toggle");
+    const graphDetailsMenu = document.getElementById("graph-details-menu");
+    graphDetailsToggle.addEventListener("click", event => {
+        event.stopPropagation();
+        graphDetailsMenu.hidden = !graphDetailsMenu.hidden;
+        graphDetailsToggle.setAttribute("aria-expanded", String(!graphDetailsMenu.hidden));
+    });
+    graphDetailsMenu.addEventListener("change", event => {
+        if (event.target.matches("input[data-graph-detail]")) updateGraphDetail(event.target);
+    });
+    document.addEventListener("click", event => {
+        if (!event.target.closest("#graph-details")) {
+            graphDetailsMenu.hidden = true;
+            graphDetailsToggle.setAttribute("aria-expanded", "false");
+        }
+    });
+    syncGraphDetails();
+
+    let _resizeRenderFrame = 0;
+    function scheduleResizeRedraw() {
+        if (!_lastData || _resizeRenderFrame) return;
+        _resizeRenderFrame = requestAnimationFrame(() => {
+            _resizeRenderFrame = 0;
+            renderDiagram(_lastData);
+            recenterDiagram();
+        });
+    }
+
+    if ("ResizeObserver" in window) {
+        const diagramResizeObserver = new ResizeObserver(scheduleResizeRedraw);
+        diagramResizeObserver.observe(_wrapper);
+    } else {
+        window.addEventListener("resize", scheduleResizeRedraw);
+    }
 
     document.addEventListener("visibilitychange", () => {
         if (!document.hidden) loadDiagram();
