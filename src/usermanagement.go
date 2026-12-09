@@ -22,15 +22,29 @@ import (
 func RegisterUserManagementAPIs(authRouter *auth.RouterDef) {
 	// Uživatelé
 	authRouter.HandleFunc("/api/users/list", handleUsersList)
-	authRouter.HandleFunc("/api/users/create", handleUserCreate)
-	authRouter.HandleFunc("/api/users/update", handleUserUpdate)
-	authRouter.HandleFunc("/api/users/delete", handleUserDelete)
+	authRouter.HandleFunc("/api/users/create", requireAdminUserMutation(handleUserCreate))
+	authRouter.HandleFunc("/api/users/update", requireAdminUserMutation(handleUserUpdate))
+	authRouter.HandleFunc("/api/users/delete", requireAdminUserMutation(handleUserDelete))
 
 	// Role
 	authRouter.HandleFunc("/api/users/roles/list", handleRolesList)
-	authRouter.HandleFunc("/api/users/roles/create", handleRoleCreate)
-	authRouter.HandleFunc("/api/users/roles/update", handleRoleUpdate)
-	authRouter.HandleFunc("/api/users/roles/delete", handleRoleDelete)
+	authRouter.HandleFunc("/api/users/roles/create", requireAdminUserMutation(handleRoleCreate))
+	authRouter.HandleFunc("/api/users/roles/update", requireAdminUserMutation(handleRoleUpdate))
+	authRouter.HandleFunc("/api/users/roles/delete", requireAdminUserMutation(handleRoleDelete))
+}
+
+func requireAdminUserMutation(handler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if requireAuth && !authAgent.IsAdmin(r) {
+			http.Error(w, "administrator permission required", http.StatusForbidden)
+			return
+		}
+		handler(w, r)
+	}
 }
 
 // countAdmins spočítá, kolik uživatelů je momentálně v admin roli.

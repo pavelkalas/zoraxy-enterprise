@@ -22,7 +22,8 @@
             <p>Update the current account credentials</p>
             <div class="ui basic segment">
                 <h5><i class="chevron down icon"></i> Change Password</h5>
-                <div class="ui form">
+                <div id="utilsPasswordNotice" class="ui info message">Checking password change availability.</div>
+                <fieldset id="utilsPasswordFields" class="ui form" disabled style="border:0; padding:0; margin:0;">
                     <div class="field">
                         <label>Current Password</label>
                         <input type="password" name="oldPassword" placeholder="Current Password">
@@ -35,8 +36,8 @@
                         <label>Confirm New Password</label>
                         <input type="password" name="confirmNewPassword" placeholder="Confirm New Password">
                     </div>
-                    <button class="ui basic button" onclick="changePassword()"><i class="ui teal key icon"></i> Change Password</button>
-                </div>
+                    <button class="ui basic button" onclick="changeUtilityPassword()"><i class="ui teal key icon"></i> Change Password</button>
+                </fieldset>
     
                 <div id="passwordChangeSuccMsg" class="ui green message" style="display:none;">
                     <i class="ui circle checkmark green icon "></i> Password Updated
@@ -324,7 +325,8 @@
         $("#zoraxyinfo .sshlb").html(data.EnableSshLoopback?`<i class="ui yellow exclamation triangle icon"></i> Enabled`:`Disabled`);
     });
 
-    function changePassword() {
+    function changeUtilityPassword() {
+        if (!managementPasswordChangeAllowed) return;
         const oldPassword = document.getElementsByName('oldPassword')[0].value;
         const newPassword = document.getElementsByName('newPassword')[0].value;
         const confirmNewPassword = document.getElementsByName('confirmNewPassword')[0].value;

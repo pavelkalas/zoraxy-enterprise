@@ -16,11 +16,54 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"imuslab.com/zoraxy/mod/acme"
 	"imuslab.com/zoraxy/mod/utils"
 )
+
+func requireCertificateAccess(parameter string, queryOnly bool, defaultName string, handler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if requireAuth {
+			var name string
+			if queryOnly {
+				name = r.URL.Query().Get(parameter)
+			} else {
+				name = r.FormValue(parameter)
+			}
+			if name == "" {
+				name = defaultName
+			}
+			if parameter == "domain" {
+				name = strings.TrimSpace(name)
+			}
+			if name == "" {
+				utils.SendErrorResponse(w, "invalid certificate name")
+				return
+			}
+			name = filepath.Base(name)
+			if !requireDomainAccess(w, r, name) {
+				return
+			}
+		}
+		handler(w, r)
+	}
+}
+
+func handleCertDownloadFiltered(w http.ResponseWriter, r *http.Request) {
+	if requireAuth {
+		certname, err := utils.GetPara(r, "certname")
+		if err != nil {
+			utils.SendErrorResponse(w, "invalid certname given")
+			return
+		}
+		if !requireDomainAccess(w, r, filepath.Base(certname)) {
+			return
+		}
+	}
+	tlsCertManager.HandleCertDownload(w, r)
+}
 
 func handleCertListFiltered(w http.ResponseWriter, r *http.Request) {
 	username, _ := authAgent.GetUsernameFromRequest(r)

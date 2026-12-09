@@ -54,6 +54,22 @@ body.darkTheme .menubar{
     height: 36px;
 }
 
+.menubar .enterprise-brand{
+    margin-left: 0.55em;
+    color: var(--text_color);
+    font-weight: 700;
+    font-size: 0.9em;
+}
+
+#changePasswordButton[aria-disabled="true"]{
+    cursor: not-allowed !important;
+    opacity: 0.55;
+}
+
+#changePasswordButton .icon{
+    pointer-events: none;
+}
+
 .menubar .item{
     display: inline-block;
     vertical-align: middle;

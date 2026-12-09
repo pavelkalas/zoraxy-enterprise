@@ -118,9 +118,9 @@
     }
 
     #status .statusFlowCol #trafficFlowDiagramWrapper{
-        height: calc(100vh - 150px);
-        min-height: 700px;
-        max-height: 980px;
+        height: min(74vh, 760px);
+        min-height: 540px;
+        max-height: 860px;
     }
 
     #status .statusFlowCol #trafficFlowDiagram{
@@ -128,7 +128,7 @@
         width: 100%;
         height: 100%;
         border: none;
-        border-radius: 1em;
+        border-radius: 1.15em;
     }
 
     #status .statusNetCol{
@@ -191,8 +191,8 @@
 
     @media screen and (max-width: 768px){
         #status .statusFlowCol #trafficFlowDiagramWrapper{
-            height: 760px;
-            min-height: 640px;
+            height: min(68vh, 700px);
+            min-height: 480px;
         }
 
         #status .statusNetCol{
@@ -201,6 +201,13 @@
 
         #status .statusNetCol .realtimeChartWrapper{
             height: 200px;
+        }
+    }
+
+    @media screen and (max-width: 480px){
+        #status .statusFlowCol #trafficFlowDiagramWrapper{
+            height: 620px;
+            min-height: 0;
         }
     }
 
@@ -695,7 +702,7 @@
         <p>Jump straight to common proxy and traffic-management tasks.</p>
     </div>
     <div class="dashboardQuickActions">
-        <button type="button" class="dashboardActionTile" data-dashboard-permission="rules" onclick="openDashboardAction('rules');">
+        <button type="button" class="dashboardActionTile" id="dashboardCreateProxyRule" style="display:none;" onclick="openDashboardAction('rules');">
             <span class="dashboardActionIcon"><i class="plus icon"></i></span>
             <span class="dashboardActionCopy">
                 <span class="dashboardActionTitle">Create Proxy Rule</span>
@@ -1743,11 +1750,16 @@
     }
 
     function initializeDashboardActions() {
+        canCreateHTTPProxyRule().done(function(allowed) {
+            $("#dashboardCreateProxyRule").toggle(allowed);
+        }).fail(function(error) {
+            console.error("Unable to check permission to create HTTP proxy rules:", error);
+        });
         $.get("/api/auth/myPermissions", function(permissions) {
             if (!Array.isArray(permissions)) {
                 return;
             }
-            $("#status .dashboardActionTile").each(function() {
+            $("#status .dashboardActionTile[data-dashboard-permission]").each(function() {
                 let permission = $(this).attr("data-dashboard-permission");
                 $(this).toggle(permissions.indexOf(permission) !== -1);
             });

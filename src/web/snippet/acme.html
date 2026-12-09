@@ -609,11 +609,9 @@
         return;
       }
 
-      console.log(caURL + " " + kid + " " + hmac);
-
-      $.ajax({
+      $.cjax({
         url: "/api/acme/autoRenew/setEAB",
-        method: "GET",
+        method: "POST",
         data: {
           acmeDirectoryURL: caURL,
           kid: kid,
@@ -796,9 +794,9 @@
       var disableRecursiveNss = $("#disableRecursiveNssCheckbox")[0].checked;
       var disableAuthoritativeNss = $("#disableAuthoritativeNssCheckbox")[0].checked;
 
-      $.ajax({
+      $.cjax({
         url: "/api/acme/obtainCert",
-        method: "GET",
+        method: "POST",
         data: {
           domains: domains,
           filename: filename,

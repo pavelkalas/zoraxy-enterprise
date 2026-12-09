@@ -215,12 +215,12 @@
 
         function setWebServerRunningState(running){
             if (running){
-                $("#webserv_enable").parent().checkbox("set checked");
+                $("#webserv_enable").prop("checked", true).parent().addClass("checked");
                 $("#webservRunningState").find("i").attr("class", "white circle check icon");
                 $("#webservRunningState").find(".webserv_status").text("Running");
                 $(".webservRunningStateWrapper").addClass("enabled")
             }else{
-                $("#webserv_enable").parent().checkbox("set unchecked");
+                $("#webserv_enable").prop("checked", false).parent().removeClass("checked");
                 $("#webservRunningState").find("i").attr("class", "white circle times icon");
                 $("#webservRunningState").find(".webserv_status").text("Stopped");
                 $(".webservRunningStateWrapper").removeClass("enabled")
@@ -229,12 +229,12 @@
 
         function setWebDAVServerRunningState(running){
             if (running){
-                $("#webdav_enable").parent().checkbox("set checked");
+                $("#webdav_enable").prop("checked", true).parent().addClass("checked");
                 $("#webdavRunningState").find("i").attr("class", "white circle check icon");
                 $("#webdavRunningState").find(".webdav_status").text("Running");
                 $(".webdavRunningStateWrapper").addClass("enabled")
             }else{
-                $("#webdav_enable").parent().checkbox("set unchecked");
+                $("#webdav_enable").prop("checked", false).parent().removeClass("checked");
                 $("#webdavRunningState").find("i").attr("class", "white circle times icon");
                 $("#webdavRunningState").find(".webdav_status").text("Stopped");
                 $(".webdavRunningStateWrapper").removeClass("enabled")
@@ -298,50 +298,44 @@
                 //Bind checkbox events
                 $("#webserv_enable").off("change").on("change", function(){
                     let enable = $(this)[0].checked;
-                    if (enable){
-                        $.get("/api/webserv/start", function(data){
+                    $.cjax({
+                        url: enable ? "/api/webserv/start" : "/api/webserv/stop",
+                        method: "POST",
+                        success: function(data){
                             if (data.error != undefined){
                                 msgbox(data.error, false);
+                                setWebServerRunningState(!enable);
                             }else{
-                                msgbox("Static web server started");
-                                setWebServerRunningState(true);
+                                msgbox(enable ? "Static web server started" : "Static web server stopped");
+                                setWebServerRunningState(enable);
                             }
-                        });
-                    }else{
-                        $.get("/api/webserv/stop", function(data){
-                            if (data.error != undefined){
-                                msgbox(data.error, false);
-                            }else{
-                                msgbox("Static web server stopped");
-                                setWebServerRunningState(false);
-                            }
-                        });
-                    }
+                        },
+                        error: function() {
+                            msgbox("Unable to update static web server", false);
+                            setWebServerRunningState(!enable);
+                        }
+                    });
                 });
 
                 $("#webdav_enable").off("change").on("change", function(){
                     let enable = $(this)[0].checked;
-                    if (enable){
-                        $.get("/api/webserv/webdav/start", function(data){
+                    $.cjax({
+                        url: enable ? "/api/webserv/webdav/start" : "/api/webserv/webdav/stop",
+                        method: "POST",
+                        success: function(data){
                             if (data.error != undefined){
                                 msgbox(data.error, false);
-                                setWebDAVServerRunningState(false);
+                                setWebDAVServerRunningState(!enable);
                             }else{
-                                msgbox("WebDAV server started");
-                                setWebDAVServerRunningState(true);
+                                msgbox(enable ? "WebDAV server started" : "WebDAV server stopped");
+                                setWebDAVServerRunningState(enable);
                             }
-                        });
-                    }else{
-                        $.get("/api/webserv/webdav/stop", function(data){
-                            if (data.error != undefined){
-                                msgbox(data.error, false);
-                                setWebDAVServerRunningState(true);
-                            }else{
-                                msgbox("WebDAV server stopped");
-                                setWebDAVServerRunningState(false);
-                            }
-                        });
-                    }
+                        },
+                        error: function() {
+                            msgbox("Unable to update WebDAV server", false);
+                            setWebDAVServerRunningState(!enable);
+                        }
+                    });
                 });
 
                 $("#webserv_enableDirList").off("change").on("change", function(){

@@ -198,6 +198,9 @@ func handleCertTryResolve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if requireAuth && !requireDomainAccess(w, r, proxyRule.RootOrMatchingDomain) {
+		return
+	}
 
 	// list all the alias domains for this rule
 	allDomains := []string{proxyRule.RootOrMatchingDomain}
@@ -279,6 +282,9 @@ func handleSetDomainPreferredCertificate(w http.ResponseWriter, r *http.Request)
 	ept, err := dynamicProxyRouter.GetProxyEndpointById(domain, true)
 	if err != nil {
 		utils.SendErrorResponse(w, "proxy rule not found for domain: "+domain)
+		return
+	}
+	if requireAuth && !requireDomainAccess(w, r, ept.RootOrMatchingDomain) {
 		return
 	}
 

@@ -280,6 +280,19 @@ func ReverseProxyEditVdir(w http.ResponseWriter, r *http.Request) {
 // exactly; a directory at the same path with different settings is reported as a conflict and
 // left untouched, so nothing is silently overwritten or deleted.
 func ReverseProxyBulkApplyVdirByForwardAuth(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var username string
+	if requireAuth {
+		var err error
+		username, err = authAgent.GetUsernameFromRequest(r)
+		if err != nil {
+			utils.SendErrorResponse(w, "user not logged in")
+			return
+		}
+	}
 	action, err := utils.PostPara(r, "action")
 	if err != nil || (action != "add" && action != "remove") {
 		utils.SendErrorResponse(w, "invalid action, expected 'add' or 'remove'")
@@ -312,6 +325,9 @@ func ReverseProxyBulkApplyVdirByForwardAuth(w http.ResponseWriter, r *http.Reque
 	dynamicProxyRouter.ProxyEndpoints.Range(func(key, value interface{}) bool {
 		ep, ok := value.(*dynamicproxy.ProxyEndpoint)
 		if !ok {
+			return true
+		}
+		if requireAuth && !authAgent.UserCanAccessDomain(username, ep.RootOrMatchingDomain) {
 			return true
 		}
 		usesForwardAuth := ep.AuthenticationProvider != nil &&

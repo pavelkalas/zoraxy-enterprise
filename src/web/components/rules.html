@@ -27,6 +27,7 @@
     <div class="ui stackable grid">
         <div class="ten wide column">
             <div class="ui basic segment" style="border-radius: 1em; padding: 1em !important;">
+                <button type="button" class="ui basic button" onclick="openTabById('httprp');"><i class="arrow left icon"></i> Back to HTTP Proxy</button>
                 <h2>New Proxy Rule</h2>
                 <p>You can add more proxy rules to support more site via domain / subdomains</p>
                 <div class="ui form">
@@ -450,6 +451,10 @@
                         msgbox("Proxy Endpoint Added");
                     }
                 }
+            },
+            error: function(xhr) {
+                let message = xhr.responseJSON && xhr.responseJSON.error;
+                msgbox(message || "Unable to create proxy rule. Please check your permissions and try again.", false, 5000);
             }
         });
         

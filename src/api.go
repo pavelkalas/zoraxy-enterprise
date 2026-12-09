@@ -27,29 +27,48 @@ import (
 	If you are adding new plugin api, add them in plugin_api.go instead of this file
 */
 
+func requirePostForParameter(parameter string, handler http.HandlerFunc, otherParameters ...string) http.HandlerFunc {
+	parameters := append([]string{parameter}, otherParameters...)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if r.Method == http.MethodGet {
+			for _, name := range parameters {
+				if r.URL.Query().Get(name) != "" {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+			}
+		}
+		handler(w, r)
+	}
+}
+
 // Register the APIs for HTTP proxy management functions
 func RegisterHTTPProxyAPIs(authRouter *auth.RouterDef) {
 	/* Reverse Proxy Settings & Status */
-	authRouter.HandleFunc("/api/proxy/enable", ReverseProxyHandleOnOff)
-	authRouter.HandleFunc("/api/proxy/add", ReverseProxyHandleAddEndpoint)
+	authRouter.HandleMutation("/api/proxy/enable", ReverseProxyHandleOnOff)
+	authRouter.HandleMutation("/api/proxy/add", ReverseProxyHandleAddEndpoint)
 	authRouter.HandleFunc("/api/proxy/status", ReverseProxyStatus)
 	authRouter.HandleFunc("/api/proxy/toggle", ReverseProxyToggleRuleSet)
 	authRouter.HandleFunc("/api/proxy/list", ReverseProxyList)
 	authRouter.HandleFunc("/api/proxy/listTags", ReverseProxyListTags)
 	authRouter.HandleFunc("/api/proxy/detail", ReverseProxyListDetail)
-	authRouter.HandleFunc("/api/proxy/edit", ReverseProxyHandleEditEndpoint)
-	authRouter.HandleFunc("/api/proxy/setTags", ReverseProxyHandleSetTags)
-	authRouter.HandleFunc("/api/proxy/setAlias", ReverseProxyHandleAlias)
-	authRouter.HandleFunc("/api/proxy/setTlsConfig", ReverseProxyHandleSetTlsConfig)
-	authRouter.HandleFunc("/api/proxy/setHostname", ReverseProxyHandleSetHostname)
-	authRouter.HandleFunc("/api/proxy/del", DeleteProxyEndpoint)
+	authRouter.HandleMutation("/api/proxy/edit", ReverseProxyHandleEditEndpoint)
+	authRouter.HandleFunc("/api/proxy/setTags", requireProxyDomain("rootname", false, ReverseProxyHandleSetTags))
+	authRouter.HandleMutation("/api/proxy/setAlias", requireProxyDomain("ep", false, ReverseProxyHandleAlias))
+	authRouter.HandleFunc("/api/proxy/setTlsConfig", requireProxyDomain("ep", false, ReverseProxyHandleSetTlsConfig))
+	authRouter.HandleFunc("/api/proxy/setHostname", requireProxyDomain("oldHostname", false, ReverseProxyHandleSetHostname))
+	authRouter.HandleMutation("/api/proxy/del", DeleteProxyEndpoint)
 	authRouter.HandleFunc("/api/proxy/updateCredentials", UpdateProxyBasicAuthCredentials)
 	authRouter.HandleFunc("/api/proxy/auth/ldap", HandleProxyLDAPSettings)
-	authRouter.HandleFunc("/api/proxy/listeningPorts/get", HandleGetListeningPorts)
-	authRouter.HandleFunc("/api/proxy/listeningPorts/set", HandleSetListeningPorts)
+	authRouter.HandleFunc("/api/proxy/listeningPorts/get", requireProxyDomain("domain", false, HandleGetListeningPorts))
+	authRouter.HandleMutation("/api/proxy/listeningPorts/set", requireProxyDomain("domain", false, HandleSetListeningPorts))
 	authRouter.HandleFunc("/api/proxy/listeningPorts/list", HandleListSecondaryListeners)
 	authRouter.HandleFunc("/api/proxy/tlscheck", domainsniff.HandleCheckSiteSupportTLS)
-	authRouter.HandleFunc("/api/proxy/setIncoming", HandleIncomingPortSet)
+	authRouter.HandleMutation("/api/proxy/setIncoming", HandleIncomingPortSet)
 	authRouter.HandleFunc("/api/proxy/useHttpsRedirect", HandleUpdateHttpsRedirect)
 	authRouter.HandleFunc("/api/proxy/listenPort80", HandleUpdatePort80Listener)
 	authRouter.HandleFunc("/api/proxy/requestIsProxied", HandleManagementProxyCheck)
@@ -60,35 +79,35 @@ func RegisterHTTPProxyAPIs(authRouter *auth.RouterDef) {
 	authRouter.HandleFunc("/api/proxy/underAttack", HandleUnderAttack)
 	authRouter.HandleFunc("/api/proxy/ddosSettings", HandleProxyDDoSSettings)
 	/* Reverse proxy upstream (load balance) */
-	authRouter.HandleFunc("/api/proxy/upstream/list", ReverseProxyUpstreamList)
-	authRouter.HandleFunc("/api/proxy/upstream/add", ReverseProxyUpstreamAdd)
-	authRouter.HandleFunc("/api/proxy/upstream/setPriority", ReverseProxyUpstreamSetPriority)
-	authRouter.HandleFunc("/api/proxy/upstream/update", ReverseProxyUpstreamUpdate)
-	authRouter.HandleFunc("/api/proxy/upstream/remove", ReverseProxyUpstreamDelete)
+	authRouter.HandleFunc("/api/proxy/upstream/list", requireUpstreamAccess(http.MethodGet, ReverseProxyUpstreamList))
+	authRouter.HandleFunc("/api/proxy/upstream/add", requireUpstreamAccess(http.MethodPost, ReverseProxyUpstreamAdd))
+	authRouter.HandleFunc("/api/proxy/upstream/setPriority", requireUpstreamAccess(http.MethodPost, ReverseProxyUpstreamSetPriority))
+	authRouter.HandleFunc("/api/proxy/upstream/update", requireUpstreamAccess(http.MethodPost, ReverseProxyUpstreamUpdate))
+	authRouter.HandleFunc("/api/proxy/upstream/remove", requireUpstreamAccess(http.MethodPost, ReverseProxyUpstreamDelete))
 	/* Reverse proxy virtual directory */
-	authRouter.HandleFunc("/api/proxy/vdir/list", ReverseProxyListVdir)
-	authRouter.HandleFunc("/api/proxy/vdir/add", ReverseProxyAddVdir)
-	authRouter.HandleFunc("/api/proxy/vdir/del", ReverseProxyDeleteVdir)
-	authRouter.HandleFunc("/api/proxy/vdir/edit", ReverseProxyEditVdir)
+	authRouter.HandleFunc("/api/proxy/vdir/list", requireVdirAccess(http.MethodGet, "ep", ReverseProxyListVdir))
+	authRouter.HandleFunc("/api/proxy/vdir/add", requireVdirAccess(http.MethodPost, "endpoint", ReverseProxyAddVdir))
+	authRouter.HandleFunc("/api/proxy/vdir/del", requireVdirAccess(http.MethodPost, "path", ReverseProxyDeleteVdir))
+	authRouter.HandleFunc("/api/proxy/vdir/edit", requireVdirAccess(http.MethodPost, "path", ReverseProxyEditVdir))
 	authRouter.HandleFunc("/api/proxy/vdir/bulkForwardAuth", ReverseProxyBulkApplyVdirByForwardAuth)
 	/* Reverse proxy user-defined header */
-	authRouter.HandleFunc("/api/proxy/header/list", HandleCustomHeaderList)
-	authRouter.HandleFunc("/api/proxy/header/add", HandleCustomHeaderAdd)
-	authRouter.HandleFunc("/api/proxy/header/remove", HandleCustomHeaderRemove)
-	authRouter.HandleFunc("/api/proxy/header/handleHSTS", HandleHSTSState)
-	authRouter.HandleFunc("/api/proxy/header/handleHopByHop", HandleHopByHop)
-	authRouter.HandleFunc("/api/proxy/header/handleUserAgent", HandleUserAgent)
-	authRouter.HandleFunc("/api/proxy/header/handleHostOverwrite", HandleHostOverwrite)
-	authRouter.HandleFunc("/api/proxy/header/handlePermissionPolicy", HandlePermissionPolicy)
-	authRouter.HandleFunc("/api/proxy/header/handleWsHeaderBehavior", HandleWsHeaderBehavior)
+	authRouter.HandleFunc("/api/proxy/header/list", requireProxyDomain("domain", true, HandleCustomHeaderList))
+	authRouter.HandleMutation("/api/proxy/header/add", requireProxyDomain("domain", false, HandleCustomHeaderAdd))
+	authRouter.HandleMutation("/api/proxy/header/remove", requireProxyDomain("domain", false, HandleCustomHeaderRemove))
+	authRouter.HandleFunc("/api/proxy/header/handleHSTS", requireProxyDomain("domain", false, HandleHSTSState))
+	authRouter.HandleFunc("/api/proxy/header/handleHopByHop", requireProxyDomain("domain", false, HandleHopByHop))
+	authRouter.HandleFunc("/api/proxy/header/handleUserAgent", requireProxyDomain("domain", false, HandleUserAgent))
+	authRouter.HandleFunc("/api/proxy/header/handleHostOverwrite", requireProxyDomain("domain", false, HandleHostOverwrite))
+	authRouter.HandleFunc("/api/proxy/header/handlePermissionPolicy", requireProxyDomain("domain", false, HandlePermissionPolicy))
+	authRouter.HandleFunc("/api/proxy/header/handleWsHeaderBehavior", requireProxyDomain("domain", false, HandleWsHeaderBehavior))
 	/* Reverse proxy auth related */
-	authRouter.HandleFunc("/api/proxy/auth/exceptions/list", ListProxyBasicAuthExceptionPaths)
-	authRouter.HandleFunc("/api/proxy/auth/exceptions/add", AddProxyBasicAuthExceptionPaths)
-	authRouter.HandleFunc("/api/proxy/auth/exceptions/delete", RemoveProxyBasicAuthExceptionPaths)
+	authRouter.HandleFunc("/api/proxy/auth/exceptions/list", requireProxyDomain("ep", false, ListProxyBasicAuthExceptionPaths))
+	authRouter.HandleMutation("/api/proxy/auth/exceptions/add", requireProxyDomain("ep", false, AddProxyBasicAuthExceptionPaths))
+	authRouter.HandleMutation("/api/proxy/auth/exceptions/delete", requireProxyDomain("ep", false, RemoveProxyBasicAuthExceptionPaths))
 	/* ZorxAuth SSO per-endpoint exception rules */
-	authRouter.HandleFunc("/api/proxy/auth/zorxauth/exceptions/list", ListProxyZorxAuthExceptionRules)
-	authRouter.HandleFunc("/api/proxy/auth/zorxauth/exceptions/add", AddProxyZorxAuthExceptionRule)
-	authRouter.HandleFunc("/api/proxy/auth/zorxauth/exceptions/delete", RemoveProxyZorxAuthExceptionRule)
+	authRouter.HandleFunc("/api/proxy/auth/zorxauth/exceptions/list", requireProxyDomain("ep", false, ListProxyZorxAuthExceptionRules))
+	authRouter.HandleMutation("/api/proxy/auth/zorxauth/exceptions/add", requireProxyDomain("ep", false, AddProxyZorxAuthExceptionRule))
+	authRouter.HandleMutation("/api/proxy/auth/zorxauth/exceptions/delete", requireProxyDomain("ep", false, RemoveProxyZorxAuthExceptionRule))
 }
 
 // Register the APIs for TLS / SSL certificate management functions
@@ -98,18 +117,18 @@ func RegisterTLSAPIs(authRouter *auth.RouterDef) {
 	authRouter.HandleFunc("/api/cert/tlsMinVersion", handleSetTlsMinVersion)
 	authRouter.HandleFunc("/api/cert/tlsCipherProfile", handleSetTlsCipherProfile)
 	authRouter.HandleFunc("/api/cert/resolve", handleCertTryResolve)
-	authRouter.HandleFunc("/api/cert/setPreferredCertificate", handleSetDomainPreferredCertificate)
+	authRouter.HandleMutation("/api/cert/setPreferredCertificate", handleSetDomainPreferredCertificate)
 
 	//Certificate store functions
-	authRouter.HandleFunc("/api/cert/setDefault", tlsCertManager.SetCertAsDefault)
+	authRouter.HandleMutation("/api/cert/setDefault", requireCertificateAccess("certname", false, "", tlsCertManager.SetCertAsDefault))
 	authRouter.HandleFunc("/api/cert/getCommonName", tlsCertManager.HandleGetCertCommonName)
-	authRouter.HandleFunc("/api/cert/upload", tlsCertManager.HandleCertUpload)
-	authRouter.HandleFunc("/api/cert/download", tlsCertManager.HandleCertDownload)
+	authRouter.HandleFunc("/api/cert/upload", requireCertificateAccess("domain", true, "default", tlsCertManager.HandleCertUpload))
+	authRouter.HandleFunc("/api/cert/download", handleCertDownloadFiltered)
 	authRouter.HandleFunc("/api/cert/list", handleCertListFiltered)
 	authRouter.HandleFunc("/api/cert/listdomains", tlsCertManager.HandleListDomains)
 	authRouter.HandleFunc("/api/cert/checkDefault", tlsCertManager.HandleDefaultCertCheck)
-	authRouter.HandleFunc("/api/cert/delete", tlsCertManager.HandleCertRemove)
-	authRouter.HandleFunc("/api/cert/selfsign", tlsCertManager.HandleSelfSignCertGenerate)
+	authRouter.HandleMutation("/api/cert/delete", requireCertificateAccess("domain", false, "", tlsCertManager.HandleCertRemove))
+	authRouter.HandleMutation("/api/cert/selfsign", requireProxyDomain("cn", false, tlsCertManager.HandleSelfSignCertGenerate))
 }
 
 // Register the APIs for Authentication handlers like Forward Auth and OAUTH2
@@ -145,54 +164,54 @@ func RegisterZorxAuthUserManagementAPIs(authRouter *auth.RouterDef) {
 // Register the APIs for redirection rules management functions
 func RegisterRedirectionAPIs(authRouter *auth.RouterDef) {
 	authRouter.HandleFunc("/api/redirect/list", handleListRedirectionRules)
-	authRouter.HandleFunc("/api/redirect/add", handleAddRedirectionRule)
-	authRouter.HandleFunc("/api/redirect/delete", handleDeleteRedirectionRule)
-	authRouter.HandleFunc("/api/redirect/edit", handleEditRedirectionRule)
-	authRouter.HandleFunc("/api/redirect/toggle", handleToggleRedirectionRuleEnable)
-	authRouter.HandleFunc("/api/redirect/regex", handleToggleRedirectRegexpSupport)
-	authRouter.HandleFunc("/api/redirect/case_sensitive", handleToggleRedirectCaseSensitivity)
+	authRouter.HandleMutation("/api/redirect/add", handleAddRedirectionRule)
+	authRouter.HandleMutation("/api/redirect/delete", handleDeleteRedirectionRule)
+	authRouter.HandleMutation("/api/redirect/edit", handleEditRedirectionRule)
+	authRouter.HandleMutation("/api/redirect/toggle", handleToggleRedirectionRuleEnable)
+	authRouter.HandleFunc("/api/redirect/regex", requirePostForParameter("enable", handleToggleRedirectRegexpSupport))
+	authRouter.HandleFunc("/api/redirect/case_sensitive", requirePostForParameter("enable", handleToggleRedirectCaseSensitivity))
 }
 
 // Register the APIs for access rules management functions
 func RegisterAccessRuleAPIs(authRouter *auth.RouterDef) {
 	/* Access Rules Settings & Status */
 	authRouter.HandleFunc("/api/access/list", handleListAccessRules)
-	authRouter.HandleFunc("/api/access/attach", handleAttachRuleToHost)
-	authRouter.HandleFunc("/api/access/create", handleCreateAccessRule)
-	authRouter.HandleFunc("/api/access/remove", handleRemoveAccessRule)
-	authRouter.HandleFunc("/api/access/update", handleUpadateAccessRule)
+	authRouter.HandleMutation("/api/access/attach", requireProxyDomain("host", false, handleAttachRuleToHost))
+	authRouter.HandleMutation("/api/access/create", handleCreateAccessRule)
+	authRouter.HandleMutation("/api/access/remove", handleRemoveAccessRule)
+	authRouter.HandleMutation("/api/access/update", handleUpadateAccessRule)
 	/* Blacklist */
 	authRouter.HandleFunc("/api/blacklist/list", handleListBlacklisted)
-	authRouter.HandleFunc("/api/blacklist/country/add", handleCountryBlacklistAdd)
-	authRouter.HandleFunc("/api/blacklist/country/remove", handleCountryBlacklistRemove)
-	authRouter.HandleFunc("/api/blacklist/ip/add", handleIpBlacklistAdd)
-	authRouter.HandleFunc("/api/blacklist/ip/remove", handleIpBlacklistRemove)
-	authRouter.HandleFunc("/api/blacklist/enable", handleBlacklistEnable)
+	authRouter.HandleMutation("/api/blacklist/country/add", handleCountryBlacklistAdd)
+	authRouter.HandleMutation("/api/blacklist/country/remove", handleCountryBlacklistRemove)
+	authRouter.HandleMutation("/api/blacklist/ip/add", handleIpBlacklistAdd)
+	authRouter.HandleMutation("/api/blacklist/ip/remove", handleIpBlacklistRemove)
+	authRouter.HandleFunc("/api/blacklist/enable", requirePostForParameter("enable", handleBlacklistEnable))
 	/* Whitelist */
 	authRouter.HandleFunc("/api/whitelist/list", handleListWhitelisted)
-	authRouter.HandleFunc("/api/whitelist/country/add", handleCountryWhitelistAdd)
-	authRouter.HandleFunc("/api/whitelist/country/remove", handleCountryWhitelistRemove)
-	authRouter.HandleFunc("/api/whitelist/ip/add", handleIpWhitelistAdd)
-	authRouter.HandleFunc("/api/whitelist/ip/remove", handleIpWhitelistRemove)
-	authRouter.HandleFunc("/api/whitelist/enable", handleWhitelistEnable)
-	authRouter.HandleFunc("/api/whitelist/allowLocal", handleWhitelistAllowLoopback)
-	authRouter.HandleFunc("/api/whitelist/trustProxy", handleWhitelistTrustProxy)
+	authRouter.HandleMutation("/api/whitelist/country/add", handleCountryWhitelistAdd)
+	authRouter.HandleMutation("/api/whitelist/country/remove", handleCountryWhitelistRemove)
+	authRouter.HandleMutation("/api/whitelist/ip/add", handleIpWhitelistAdd)
+	authRouter.HandleMutation("/api/whitelist/ip/remove", handleIpWhitelistRemove)
+	authRouter.HandleFunc("/api/whitelist/enable", requirePostForParameter("enable", handleWhitelistEnable))
+	authRouter.HandleFunc("/api/whitelist/allowLocal", requirePostForParameter("enable", handleWhitelistAllowLoopback))
+	authRouter.HandleFunc("/api/whitelist/trustProxy", requirePostForParameter("enable", handleWhitelistTrustProxy))
 	/* Quick Ban List */
 	authRouter.HandleFunc("/api/quickban/list", handleListQuickBan)
 	/* Trusted Proxies */
 	authRouter.HandleFunc("/api/trustedproxy/list", handleListTrustedProxies)
-	authRouter.HandleFunc("/api/trustedproxy/add", handleAddTrustedProxy)
-	authRouter.HandleFunc("/api/trustedproxy/remove", handleRemoveTrustedProxy)
-	authRouter.HandleFunc("/api/trustedproxy/update", handleUpdateTrustedProxy)
-	authRouter.HandleFunc("/api/trustedproxy/bulkUpdate", handleBulkUpdateTrustedProxies)
-	authRouter.HandleFunc("/api/trustedproxy/reset", handleResetDefaultTrustedProxies)
+	authRouter.HandleMutation("/api/trustedproxy/add", handleAddTrustedProxy)
+	authRouter.HandleMutation("/api/trustedproxy/remove", handleRemoveTrustedProxy)
+	authRouter.HandleMutation("/api/trustedproxy/update", handleUpdateTrustedProxy)
+	authRouter.HandleMutation("/api/trustedproxy/bulkUpdate", handleBulkUpdateTrustedProxies)
+	authRouter.HandleMutation("/api/trustedproxy/reset", handleResetDefaultTrustedProxies)
 }
 
 // Register the APIs for path blocking rules management functions, WIP
 func RegisterPathRuleAPIs(authRouter *auth.RouterDef) {
-	authRouter.HandleFunc("/api/pathrule/add", pathRuleHandler.HandleAddBlockingPath)
+	authRouter.HandleMutation("/api/pathrule/add", pathRuleHandler.HandleAddBlockingPath)
 	authRouter.HandleFunc("/api/pathrule/list", pathRuleHandler.HandleListBlockingPath)
-	authRouter.HandleFunc("/api/pathrule/remove", pathRuleHandler.HandleRemoveBlockingPath)
+	authRouter.HandleMutation("/api/pathrule/remove", pathRuleHandler.HandleRemoveBlockingPath)
 }
 
 // Register the APIs statistic anlysis and uptime monitoring functions
@@ -225,12 +244,12 @@ func RegisterStatisticalAPIs(authRouter *auth.RouterDef) {
 
 // Register the APIs for Stream (TCP / UDP) Proxy management functions
 func RegisterStreamProxyAPIs(authRouter *auth.RouterDef) {
-	authRouter.HandleFunc("/api/streamprox/config/add", streamProxyManager.HandleAddProxyConfig)
-	authRouter.HandleFunc("/api/streamprox/config/edit", streamProxyManager.HandleEditProxyConfigs)
+	authRouter.HandleMutation("/api/streamprox/config/add", streamProxyManager.HandleAddProxyConfig)
+	authRouter.HandleMutation("/api/streamprox/config/edit", streamProxyManager.HandleEditProxyConfigs)
 	authRouter.HandleFunc("/api/streamprox/config/list", streamProxyManager.HandleListConfigs)
-	authRouter.HandleFunc("/api/streamprox/config/start", streamProxyManager.HandleStartProxy)
-	authRouter.HandleFunc("/api/streamprox/config/stop", streamProxyManager.HandleStopProxy)
-	authRouter.HandleFunc("/api/streamprox/config/delete", streamProxyManager.HandleRemoveProxy)
+	authRouter.HandleMutation("/api/streamprox/config/start", streamProxyManager.HandleStartProxy)
+	authRouter.HandleMutation("/api/streamprox/config/stop", streamProxyManager.HandleStopProxy)
+	authRouter.HandleMutation("/api/streamprox/config/delete", streamProxyManager.HandleRemoveProxy)
 	authRouter.HandleFunc("/api/streamprox/config/status", streamProxyManager.HandleGetProxyStatus)
 }
 
@@ -244,14 +263,14 @@ func RegisterMDNSAPIs(authRouter *auth.RouterDef) {
 func RegisterACMEAndAutoRenewerAPIs(authRouter *auth.RouterDef) {
 	/* ACME Core */
 	authRouter.HandleFunc("/api/acme/listExpiredDomains", acmeHandler.HandleGetExpiredDomains)
-	authRouter.HandleFunc("/api/acme/obtainCert", AcmeCheckAndHandleRenewCertificate)
+	authRouter.HandleMutation("/api/acme/obtainCert", AcmeCheckAndHandleRenewCertificate)
 	/* Auto Renewer */
 	authRouter.HandleFunc("/api/acme/autoRenew/enable", acmeAutoRenewer.HandleAutoRenewEnable)
-	authRouter.HandleFunc("/api/acme/autoRenew/ca", HandleACMEPreferredCA)
+	authRouter.HandleFunc("/api/acme/autoRenew/ca", requirePostForParameter("set", HandleACMEPreferredCA))
 	authRouter.HandleFunc("/api/acme/autoRenew/email", acmeAutoRenewer.HandleACMEEmail)
-	authRouter.HandleFunc("/api/acme/autoRenew/setDomains", acmeAutoRenewer.HandleSetAutoRenewDomains)
-	authRouter.HandleFunc("/api/acme/autoRenew/setEAB", acmeAutoRenewer.HanldeSetEAB)
-	authRouter.HandleFunc("/api/acme/autoRenew/setDNS", acmeAutoRenewer.HandleSetDNS)
+	authRouter.HandleMutation("/api/acme/autoRenew/setDomains", acmeAutoRenewer.HandleSetAutoRenewDomains)
+	authRouter.HandleMutation("/api/acme/autoRenew/setEAB", acmeAutoRenewer.HanldeSetEAB)
+	authRouter.HandleMutation("/api/acme/autoRenew/setDNS", acmeAutoRenewer.HandleSetDNS)
 	authRouter.HandleFunc("/api/acme/autoRenew/listDomains", acmeAutoRenewer.HandleLoadAutoRenewDomains)
 	authRouter.HandleFunc("/api/acme/autoRenew/renewPolicy", acmeAutoRenewer.HandleRenewPolicy)
 	authRouter.HandleFunc("/api/acme/autoRenew/renewNow", acmeAutoRenewer.HandleRenewNow)
@@ -264,18 +283,18 @@ func RegisterACMEAndAutoRenewerAPIs(authRouter *auth.RouterDef) {
 func RegisterStaticWebServerAPIs(authRouter *auth.RouterDef) {
 	/* Static Web Server Controls */
 	authRouter.HandleFunc("/api/webserv/status", staticWebServer.HandleGetStatus)
-	authRouter.HandleFunc("/api/webserv/start", staticWebServer.HandleStartServer)
-	authRouter.HandleFunc("/api/webserv/stop", staticWebServer.HandleStopServer)
-	authRouter.HandleFunc("/api/webserv/setPort", HandleStaticWebServerPortChange)
-	authRouter.HandleFunc("/api/webserv/setDirList", staticWebServer.SetEnableDirectoryListing)
-	authRouter.HandleFunc("/api/webserv/disableListenAllInterface", staticWebServer.SetDisableListenToAllInterface)
+	authRouter.HandleMutation("/api/webserv/start", staticWebServer.HandleStartServer)
+	authRouter.HandleMutation("/api/webserv/stop", staticWebServer.HandleStopServer)
+	authRouter.HandleMutation("/api/webserv/setPort", HandleStaticWebServerPortChange)
+	authRouter.HandleMutation("/api/webserv/setDirList", staticWebServer.SetEnableDirectoryListing)
+	authRouter.HandleMutation("/api/webserv/disableListenAllInterface", staticWebServer.SetDisableListenToAllInterface)
 
 	/* WebDAV Server Controls */
-	authRouter.HandleFunc("/api/webserv/webdav/start", staticWebServer.HandleStartWebDAV)
-	authRouter.HandleFunc("/api/webserv/webdav/stop", staticWebServer.HandleStopWebDAV)
-	authRouter.HandleFunc("/api/webserv/webdav/setPort", staticWebServer.HandleWebDAVPortChange)
-	authRouter.HandleFunc("/api/webserv/webdav/setUseCustomCredentials", staticWebServer.HandleSetUseCustomCredentials)
-	authRouter.HandleFunc("/api/webserv/webdav/setCustomCredentials", staticWebServer.HandleSetCustomCredentials)
+	authRouter.HandleMutation("/api/webserv/webdav/start", staticWebServer.HandleStartWebDAV)
+	authRouter.HandleMutation("/api/webserv/webdav/stop", staticWebServer.HandleStopWebDAV)
+	authRouter.HandleMutation("/api/webserv/webdav/setPort", staticWebServer.HandleWebDAVPortChange)
+	authRouter.HandleMutation("/api/webserv/webdav/setUseCustomCredentials", staticWebServer.HandleSetUseCustomCredentials)
+	authRouter.HandleMutation("/api/webserv/webdav/setCustomCredentials", staticWebServer.HandleSetCustomCredentials)
 }
 
 // Register the APIs for Network Utilities functions
@@ -285,25 +304,25 @@ func RegisterNetworkUtilsAPIs(authRouter *auth.RouterDef) {
 	authRouter.HandleFunc("/api/tools/traceroute", netutils.HandleTraceRoute)
 	authRouter.HandleFunc("/api/tools/ping", netutils.HandlePing)
 	authRouter.HandleFunc("/api/tools/whois", netutils.HandleWhois)
-	authRouter.HandleFunc("/api/tools/webssh", HandleCreateProxySession)
+	authRouter.HandleMutation("/api/tools/webssh", HandleCreateProxySession)
 	authRouter.HandleFunc("/api/tools/websshSupported", HandleWebSshSupportCheck)
-	authRouter.HandleFunc("/api/tools/wol", HandleWakeOnLan)
-	authRouter.HandleFunc("/api/tools/fwdproxy/enable", forwardProxy.HandleToogle)
-	authRouter.HandleFunc("/api/tools/fwdproxy/port", forwardProxy.HandlePort)
+	authRouter.HandleFunc("/api/tools/wol", requirePostForParameter("set", HandleWakeOnLan, "del", "wake"))
+	authRouter.HandleFunc("/api/tools/fwdproxy/enable", requirePostForParameter("enable", forwardProxy.HandleToogle))
+	authRouter.HandleFunc("/api/tools/fwdproxy/port", requirePostForParameter("port", forwardProxy.HandlePort))
 }
 
 func RegisterPluginAPIs(authRouter *auth.RouterDef) {
 	authRouter.HandleFunc("/api/plugins/list", pluginManager.HandleListPlugins)
-	authRouter.HandleFunc("/api/plugins/enable", pluginManager.HandleEnablePlugin)
-	authRouter.HandleFunc("/api/plugins/disable", pluginManager.HandleDisablePlugin)
-	authRouter.HandleFunc("/api/plugins/rebuild", pluginManager.HandleRebuildPlugin)
+	authRouter.HandleMutation("/api/plugins/enable", pluginManager.HandleEnablePlugin)
+	authRouter.HandleMutation("/api/plugins/disable", pluginManager.HandleDisablePlugin)
+	authRouter.HandleMutation("/api/plugins/rebuild", pluginManager.HandleRebuildPlugin)
 	authRouter.HandleFunc("/api/plugins/icon", pluginManager.HandleLoadPluginIcon)
 	authRouter.HandleFunc("/api/plugins/info", pluginManager.HandlePluginInfo)
 
 	authRouter.HandleFunc("/api/plugins/groups/list", pluginManager.HandleListPluginGroups)
-	authRouter.HandleFunc("/api/plugins/groups/add", pluginManager.HandleAddPluginToGroup)
-	authRouter.HandleFunc("/api/plugins/groups/remove", pluginManager.HandleRemovePluginFromGroup)
-	authRouter.HandleFunc("/api/plugins/groups/deleteTag", pluginManager.HandleRemovePluginGroup)
+	authRouter.HandleMutation("/api/plugins/groups/add", pluginManager.HandleAddPluginToGroup)
+	authRouter.HandleMutation("/api/plugins/groups/remove", pluginManager.HandleRemovePluginFromGroup)
+	authRouter.HandleMutation("/api/plugins/groups/deleteTag", pluginManager.HandleRemovePluginGroup)
 
 	authRouter.HandleFunc("/api/plugins/store/list", pluginManager.HandleListDownloadablePlugins)
 	authRouter.HandleFunc("/api/plugins/store/resync", pluginManager.HandleResyncPluginList)
@@ -318,6 +337,17 @@ func RegisterPluginAPIs(authRouter *auth.RouterDef) {
 	// Developer options
 	authRouter.HandleFunc("/api/plugins/developer/enableAutoReload", pluginManager.HandleEnableHotReload)
 	authRouter.HandleFunc("/api/plugins/developer/setAutoReloadInterval", pluginManager.HandleSetHotReloadInterval)
+}
+
+func canChangeManagementPassword(r *http.Request, username string) (bool, error) {
+	if realmID := authAgent.GetLoginRealm(r); realmID != "" && realmID != localAccountRealmID {
+		return false, nil
+	}
+	link, err := authAgent.GetUserRealmLink(username)
+	if err != nil {
+		return false, err
+	}
+	return link == nil, nil
 }
 
 // Register the APIs for Auth functions, due to scoping issue some functions are defined here
@@ -366,10 +396,12 @@ func RegisterAuthAPIs(requireAuth bool, targetMux *http.ServeMux) {
 			http.Error(w, "401 - Unauthorized", http.StatusUnauthorized)
 			return
 		}
-		if link, err := authAgent.GetUserRealmLink(username); err != nil {
+		allowed, err := canChangeManagementPassword(r, username)
+		if err != nil {
 			utils.SendErrorResponse(w, "Unable to load account realm")
 			return
-		} else if link != nil {
+		}
+		if !allowed {
 			utils.SendErrorResponse(w, "Change this password in the linked directory")
 			return
 		}
@@ -404,6 +436,26 @@ func RegisterAuthAPIs(requireAuth bool, targetMux *http.ServeMux) {
 			return
 		}
 		utils.SendOK(w)
+	})
+	targetMux.HandleFunc("/api/auth/passwordChangeCapability", func(w http.ResponseWriter, r *http.Request) {
+		username, err := authAgent.GetUserName(w, r)
+		if err != nil {
+			http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+			return
+		}
+		allowed, err := canChangeManagementPassword(r, username)
+		if err != nil {
+			http.Error(w, "Unable to load account realm", http.StatusInternalServerError)
+			return
+		}
+		js, err := json.Marshal(struct {
+			Allowed bool `json:"allowed"`
+		}{Allowed: allowed})
+		if err != nil {
+			http.Error(w, "Unable to encode password change capability", http.StatusInternalServerError)
+			return
+		}
+		utils.SendJSONResponse(w, string(js))
 	})
 	targetMux.HandleFunc("/api/auth/myPermissions", func(w http.ResponseWriter, r *http.Request) {
 		username, err := authAgent.GetUserName(w, r)
@@ -510,7 +562,7 @@ func initAPIs(targetMux *http.ServeMux) {
 	authRouter.HandleFunc("/api/info/ipcheck", HandleIpAccessCheck)
 	authRouter.HandleFunc("/api/geodb/updateStatus", HandleGeoDBUpdateStatus)
 	authRouter.HandleFunc("/api/geodb/updateNow", HandleGeoDBUpdateNow)
-	authRouter.HandleFunc("/api/geodb/autoUpdate", HandleGeoDBAutoUpdate)
+	authRouter.HandleFunc("/api/geodb/autoUpdate", requirePostForParameter("enable", HandleGeoDBAutoUpdate))
 	authRouter.HandleFunc("/api/conf/export", ExportConfigAsZip)
 	authRouter.HandleFunc("/api/conf/import", ImportConfigFromZip)
 	authRouter.HandleFunc("/api/log/list", LogViewer.HandleListLog)

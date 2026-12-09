@@ -351,6 +351,13 @@ func ReverseProxyHandleAddEndpoint(w http.ResponseWriter, r *http.Request) {
 		utils.SendErrorResponse(w, "type not defined")
 		return
 	}
+	if eptype == "host" && requireAuth &&
+		(!authAgent.UserHasPermission(r, auth.PermissionRules) || authAgent.UserViewOnly(r, auth.PermissionRules)) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		utils.SendErrorResponse(w, "insufficient permission to create proxy rules")
+		return
+	}
 
 	endpoint, err := utils.PostPara(r, "ep")
 	if err != nil {
@@ -1234,6 +1241,10 @@ func UpdateProxyBasicAuthCredentials(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		if requireAuth && !requireDomainAccess(w, r, ep) {
+			return
+		}
+
 		//Load the target proxy object from router
 		targetProxy, err := dynamicProxyRouter.LoadProxy(ep)
 		if err != nil {
@@ -1254,6 +1265,10 @@ func UpdateProxyBasicAuthCredentials(w http.ResponseWriter, r *http.Request) {
 		ep, err := utils.PostPara(r, "ep")
 		if err != nil {
 			utils.SendErrorResponse(w, "Invalid ep given")
+			return
+		}
+
+		if requireAuth && !requireDomainAccess(w, r, ep) {
 			return
 		}
 
@@ -1931,6 +1946,59 @@ func RemoveProxyZorxAuthExceptionRule(w http.ResponseWriter, r *http.Request) {
 	utils.SendOK(w)
 }
 
+type reverseProxyStatusOptions struct {
+	HostUUID                       string
+	HostVersion                    string
+	Port                           int
+	UseTls                         bool
+	MinTLSVersion                  uint16
+	TlsCipherProfile               dynamicproxy.TlsCipherProfile
+	NoCache                        bool
+	ListenOnPort80                 bool
+	ForceHttpsRedirect             bool
+	UseProxyProtocol               bool
+	WebDirectory                   string
+	ReadHeaderTimeout              int64
+	WriteTimeout                   int64
+	IdleTimeout                    int64
+	DisableHttp2                   bool
+	H2MaxConcurrentStreams         uint32
+	H2MaxUploadBufferPerConnection int32
+	H2MaxUploadBufferPerStream     int32
+	EnableH3                       bool
+	H3MaxConcurrentStreams         uint32
+	DevelopmentMode                bool
+}
+
+func proxyStatusOptions(option *dynamicproxy.RouterOption) *reverseProxyStatusOptions {
+	if option == nil {
+		return nil
+	}
+	return &reverseProxyStatusOptions{
+		HostUUID:                       option.HostUUID,
+		HostVersion:                    option.HostVersion,
+		Port:                           option.Port,
+		UseTls:                         option.UseTls,
+		MinTLSVersion:                  option.MinTLSVersion,
+		TlsCipherProfile:               option.TlsCipherProfile,
+		NoCache:                        option.NoCache,
+		ListenOnPort80:                 option.ListenOnPort80,
+		ForceHttpsRedirect:             option.ForceHttpsRedirect,
+		UseProxyProtocol:               option.UseProxyProtocol,
+		WebDirectory:                   option.WebDirectory,
+		ReadHeaderTimeout:              option.ReadHeaderTimeout,
+		WriteTimeout:                   option.WriteTimeout,
+		IdleTimeout:                    option.IdleTimeout,
+		DisableHttp2:                   option.DisableHttp2,
+		H2MaxConcurrentStreams:         option.H2MaxConcurrentStreams,
+		H2MaxUploadBufferPerConnection: option.H2MaxUploadBufferPerConnection,
+		H2MaxUploadBufferPerStream:     option.H2MaxUploadBufferPerStream,
+		EnableH3:                       option.EnableH3,
+		H3MaxConcurrentStreams:         option.H3MaxConcurrentStreams,
+		DevelopmentMode:                option.DevelopmentMode,
+	}
+}
+
 // Report the current status of the reverse proxy server
 func ReverseProxyStatus(w http.ResponseWriter, r *http.Request) {
 	var rootEndpoint *dynamicproxy.ProxyEndpoint
@@ -1939,12 +2007,12 @@ func ReverseProxyStatus(w http.ResponseWriter, r *http.Request) {
 		redactProxyLDAPSecret(rootEndpoint)
 	}
 	status := struct {
-		Option         *dynamicproxy.RouterOption
+		Option         *reverseProxyStatusOptions
 		ProxyEndpoints map[string]interface{}
 		Running        bool
 		Root           *dynamicproxy.ProxyEndpoint
 	}{
-		Option:         dynamicProxyRouter.Option,
+		Option:         proxyStatusOptions(dynamicProxyRouter.Option),
 		ProxyEndpoints: map[string]interface{}{},
 		Running:        dynamicProxyRouter.Running,
 		Root:           rootEndpoint,
@@ -1960,10 +2028,18 @@ func ReverseProxyStatus(w http.ResponseWriter, r *http.Request) {
 
 // Toggle a certain rule on and off
 func ReverseProxyToggleRuleSet(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	//No need to check for type as root cannot be turned off
 	ep, err := utils.PostPara(r, "ep")
 	if err != nil {
 		utils.SendErrorResponse(w, "invalid ep given")
+		return
+	}
+
+	if requireAuth && !requireDomainAccess(w, r, ep) {
 		return
 	}
 
@@ -2243,56 +2319,71 @@ func HandleManagementProxyCheck(w http.ResponseWriter, r *http.Request) {
 }
 
 func HandleDevelopmentModeChange(w http.ResponseWriter, r *http.Request) {
-	enableDevelopmentMode, err := utils.GetBool(r, "enable")
-	if err != nil {
+	if r.Method == http.MethodGet {
 		//Load the current development mode toggle state
 		js, _ := json.Marshal(dynamicProxyRouter.Option.NoCache)
 		utils.SendJSONResponse(w, string(js))
-	} else {
-		//Write changes to runtime
-		dynamicProxyRouter.Option.NoCache = enableDevelopmentMode
-
-		//Write changes to database
-		sysdb.Write("settings", "devMode", enableDevelopmentMode)
-
-		utils.SendOK(w)
+		return
 	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	enableDevelopmentMode, err := utils.PostBool(r, "enable")
+	if err != nil {
+		utils.SendErrorResponse(w, "invalid enable state")
+		return
+	}
+	//Write changes to runtime
+	dynamicProxyRouter.Option.NoCache = enableDevelopmentMode
 
+	//Write changes to database
+	sysdb.Write("settings", "devMode", enableDevelopmentMode)
+
+	utils.SendOK(w)
 }
 
 // HandleProxyProtocolChange handles the PROXY protocol v1/v2 toggle
 // This requires a listener restart to take effect
 func HandleProxyProtocolChange(w http.ResponseWriter, r *http.Request) {
-	enableProxyProtocol, err := utils.GetBool(r, "enable")
-	if err != nil {
+	if r.Method == http.MethodGet {
 		//Load the current proxy protocol toggle state
 		js, _ := json.Marshal(dynamicProxyRouter.Option.UseProxyProtocol)
 		utils.SendJSONResponse(w, string(js))
-	} else {
-		//Update the option value
-		dynamicProxyRouter.Option.UseProxyProtocol = enableProxyProtocol
-
-		//Write changes to database
-		sysdb.Write("settings", "useProxyProtocol", enableProxyProtocol)
-
-		//PROXY protocol and HTTP/3 (QUIC) are mutually exclusive, turn off QUIC
-		if enableProxyProtocol && dynamicProxyRouter.Option.EnableH3 {
-			dynamicProxyRouter.Option.EnableH3 = false
-			sysdb.Write("settings", "enableQuic", false)
-			SystemWideLogger.Println("PROXY protocol enabled, disabling HTTP/3 (QUIC) as they are incompatible")
-		}
-
-		//Restart the proxy to apply the changes if running
-		if dynamicProxyRouter.Running {
-			SystemWideLogger.Println("PROXY protocol setting changed, restarting proxy server...")
-			err := dynamicProxyRouter.Restart()
-			if err != nil {
-				utils.SendErrorResponse(w, "Failed to restart proxy: "+err.Error())
-				return
-			}
-		}
-		utils.SendOK(w)
+		return
 	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	enableProxyProtocol, err := utils.PostBool(r, "enable")
+	if err != nil {
+		utils.SendErrorResponse(w, "invalid enable state")
+		return
+	}
+	//Update the option value
+	dynamicProxyRouter.Option.UseProxyProtocol = enableProxyProtocol
+
+	//Write changes to database
+	sysdb.Write("settings", "useProxyProtocol", enableProxyProtocol)
+
+	//PROXY protocol and HTTP/3 (QUIC) are mutually exclusive, turn off QUIC
+	if enableProxyProtocol && dynamicProxyRouter.Option.EnableH3 {
+		dynamicProxyRouter.Option.EnableH3 = false
+		sysdb.Write("settings", "enableQuic", false)
+		SystemWideLogger.Println("PROXY protocol enabled, disabling HTTP/3 (QUIC) as they are incompatible")
+	}
+
+	//Restart the proxy to apply the changes if running
+	if dynamicProxyRouter.Running {
+		SystemWideLogger.Println("PROXY protocol setting changed, restarting proxy server...")
+		err := dynamicProxyRouter.Restart()
+		if err != nil {
+			utils.SendErrorResponse(w, "Failed to restart proxy: "+err.Error())
+			return
+		}
+	}
+	utils.SendOK(w)
 }
 
 // HandleQuicToggle handles the HTTP/3 (QUIC) listener enable/disable toggle.

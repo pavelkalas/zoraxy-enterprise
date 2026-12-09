@@ -25,14 +25,14 @@
         <script src="script/darktheme.js"></script>
         <div class="menubar">
             <div class="item">
-                <img class="logo" src="img/logo.svg">
+                <img class="logo" src="img/logo.svg" alt="Zoraxy"><span class="enterprise-brand">Enterprise</span>
             </div>
 
             <div class="ui right floated buttons menutoggle" style="padding-top: 2px;">
                 <button id="sidemenuBtn" class="ui basic icon button" onclick="$('.toolbar').fadeToggle('fast');"><i class="content icon"></i></button>
             </div>
             <div class="ui right floated buttons" style="padding-top: 2px; margin-right: 0.4em;">
-                <button class="ui icon button" onclick="openChangePasswordModal();" title="Change password"><i class="key icon"></i></button>
+                <button id="changePasswordButton" class="ui icon button" type="button" aria-disabled="true" onclick="openChangePasswordModal();" title="Checking password change availability"><i class="key icon"></i></button>
             </div>
             <div id="logoutButtonWrapper" class="ui right floated buttons" style="padding-top: 2px; padding-right: 0.4em;">
                 <button class="ui basic white icon button" onclick="logout();"><i class="sign-out icon"></i></button>
@@ -83,9 +83,6 @@
                             </a>
                             <a class="item" tag="vdir" tab_group="reverseproxy">
                                 <i class="simplistic folder icon"></i> Virtual Directory
-                            </a>
-                            <a class="item" tag="rules" tab_group="reverseproxy">
-                                <i class="simplistic plus square icon"></i> Create Proxy Rule
                             </a>
                             <a class="item" tag="streamproxy" tab_group="reverseproxy">
                                 <i class="simplistic exchange icon"></i> Stream Proxy
@@ -197,13 +194,26 @@
                     <a class="item" tag="plugins">
                         <i class="simplistic puzzle piece icon"></i> Plugin Manager
                     </a>
-                    <!-- Users & Roles -->
-                    <a class="item" tag="users">
-                        <i class="simplistic users icon"></i> Users
-                    </a>
-                    <a class="item" tag="realms">
-                        <i class="simplistic key icon"></i> Realms
-                    </a>
+                    <!-- Identity & Access Group -->
+                    <div class="menugroup-container">
+                        <div class="menugroup-header" onclick="toggleMenuGroup('identity')">
+                            <img class="menugroup-icon theme-icon-light" src="img/icons/access_black.svg" alt="Identity and Access">
+                            <img class="menugroup-icon theme-icon-dark" src="img/icons/access_white.svg" alt="Identity and Access">
+                            <span>Identity &amp; Access</span>
+                            <i class="chevron down icon menugroup-chevron" id="chevron-identity"></i>
+                        </div>
+                        <div class="menugroup-items" id="group-identity">
+                            <a class="item" tag="users" tab_group="identity">
+                                <i class="simplistic users icon"></i> Users
+                            </a>
+                            <a class="item" tag="permissions" tab_group="identity">
+                                <i class="simplistic shield alternate icon"></i> Permissions
+                            </a>
+                            <a class="item" tag="realms" tab_group="identity">
+                                <i class="simplistic key icon"></i> Realms
+                            </a>
+                        </div>
+                    </div>
                     <a class="item" tag="adminops" style="display:none;">
                         <i class="simplistic clipboard list icon"></i> Audit &amp; Backups
                     </a>
@@ -272,6 +282,7 @@
 
                 <!-- Users & Roles -->
                 <div id="users" class="functiontab" target="users.html"></div>
+                <div id="permissions" class="functiontab" target="permissions.html"></div>
                 <!-- Authentication realms -->
                 <div id="realms" class="functiontab" target="authrealms.html"></div>
                 <!-- Audit log and proxy configuration backups -->
@@ -341,7 +352,7 @@
                     <input id="cpConfirm" type="password" placeholder="Confirm new password" autocomplete="off">
                 </div>
                 <div id="cpErr" style="color:#db2828; margin-bottom:0.5em;"></div>
-                <button class="ui green button" onclick="changePassword();"><i class="ui save icon"></i> Change</button>
+                <button class="ui green button" onclick="changeManagementPassword();"><i class="ui save icon"></i> Change</button>
                 <button class="ui basic button" onclick="closeChangePasswordModal();">Cancel</button>
             </div>
         </div>
@@ -384,6 +395,7 @@
                 components/ directory into their corrisponding divs
             */
             let loadingComponents = 0;
+            let managementPasswordChangeAllowed = false;
             
             function initTabs(callback=undefined){
                 $('.functiontab').each(function(){
@@ -416,6 +428,7 @@
 
             initTabs(function(){
                 initRPStaste();
+                initPasswordChangeAvailability();
 
                 // Initialize collapsible group states and recent items before any tab navigation
                 initMenuGroupStates();
@@ -495,6 +508,21 @@
             }
             initLogoutButtonState();
 
+            function canCreateHTTPProxyRule() {
+                return $.get("/api/auth/authEnabled").then(function(authEnabled) {
+                    if (authEnabled === false) return true;
+                    if (authEnabled !== true) {
+                        return $.Deferred().reject("Invalid authentication status").promise();
+                    }
+                    return $.get("/api/auth/myTabPermissions").then(function(permissions) {
+                        return ["httprp", "rules"].every(function(key) {
+                            let permission = permissions && permissions[key];
+                            return permission && permission.allow === true && permission.viewOnly === false;
+                        });
+                    });
+                });
+            }
+
             //Skryje položky menu podle oprávnění přihlášeného uživatele.
             //Každá záložka má přiřazené oprávnění; admin vidí všechno.
             var TAG_PERMISSIONS = {
@@ -519,7 +547,9 @@
                 "utils": "utils",
                 "appstore": "appstore",
                 "plugins": "plugins",
-                "users": "users"
+                "users": "users",
+                "permissions": "users",
+                "realms": "authrealms"
             };
 
             function applyPermissions(perms) {
@@ -532,6 +562,7 @@
                         $(this).hide();
                     }
                 });
+                $("#group-identity").closest(".menugroup-container").toggle(!!(has.users || has.authrealms));
             }
 
             $.get("/api/auth/myPermissions", function(perms){
@@ -554,6 +585,7 @@
             }
 
             function openChangePasswordModal() {
+                if (!managementPasswordChangeAllowed) return;
                 $("#cpOld").val(""); $("#cpNew").val(""); $("#cpConfirm").val(""); $("#cpErr").html("");
                 $("#changePasswordModal").show();
             }
@@ -562,7 +594,36 @@
                 $("#changePasswordModal").hide();
             }
 
-            function changePassword() {
+            function applyPasswordChangeAvailability(allowed, message) {
+                managementPasswordChangeAllowed = allowed;
+                $("#changePasswordButton").attr("aria-disabled", String(!allowed)).attr("title", message);
+                $("#utilsPasswordFields").prop("disabled", !allowed);
+                $("#utilsPasswordNotice").text(allowed ? "" : message).toggle(!allowed);
+            }
+
+            function initPasswordChangeAvailability() {
+                $.get("/api/auth/authEnabled").then(function(enabled) {
+                    if (enabled === false) {
+                        applyPasswordChangeAvailability(false, "Password changes are unavailable when authentication is disabled.");
+                        return;
+                    }
+                    if (enabled !== true) return $.Deferred().reject("Invalid authentication status").promise();
+                    return $.get("/api/auth/passwordChangeCapability").then(function(capability) {
+                        if (!capability || typeof capability.allowed !== "boolean") {
+                            return $.Deferred().reject("Invalid password change capability").promise();
+                        }
+                        applyPasswordChangeAvailability(capability.allowed, capability.allowed
+                            ? "Change password"
+                            : "Change this password in the linked directory.");
+                    });
+                }).fail(function(error) {
+                    console.error("Unable to check password change availability:", error);
+                    applyPasswordChangeAvailability(false, "Unable to verify password change availability.");
+                });
+            }
+
+            function changeManagementPassword() {
+                if (!managementPasswordChangeAllowed) return;
                 var oldP = $("#cpOld").val();
                 var newP = $("#cpNew").val();
                 var conf = $("#cpConfirm").val();
@@ -580,11 +641,14 @@
                     data: { oldPassword: oldP, newPassword: newP, confirmPassword: conf },
                     success: function(data) {
                         if (data.error !== undefined) {
-                            $("#cpErr").html(data.error);
+                            $("#cpErr").text(data.error);
                         } else {
                             closeChangePasswordModal();
                             msgbox("Password changed");
                         }
+                    },
+                    error: function() {
+                        $("#cpErr").text("Unable to change password. Please try again.");
                     }
                 });
             }
@@ -630,6 +694,7 @@
             }
 
             function getTabButtonById(targetTabId){
+                if (targetTabId === "rules") targetTabId = "httprp";
                 let targetTabBtn = undefined;
                 $("#mainmenu").find(".item").each(function(){
                     let tabid = $(this).attr("tag");
@@ -688,7 +753,7 @@
                 document.title = (tabLabel ? tabLabel + ' | ' : '') + 'Zoraxy';
 
                 // Expand the group containing this tab if it is collapsed
-                expandGroupContaining(tabID);
+                expandGroupContaining(tabID === "rules" ? "httprp" : tabID);
                 // Record in recent navigation history (skip during initial page load)
                 if (_menuInitDone) { recordRecentTab(tabID, $(targetBtn)); }
             }

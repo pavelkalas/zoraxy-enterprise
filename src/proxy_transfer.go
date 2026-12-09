@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"imuslab.com/zoraxy/mod/auth"
 	"imuslab.com/zoraxy/mod/dynamicproxy"
 	"imuslab.com/zoraxy/mod/dynamicproxy/loadbalance"
 	"imuslab.com/zoraxy/mod/utils"
@@ -184,7 +185,9 @@ func handleProxyRuleImport(w http.ResponseWriter, r *http.Request) {
 		sendProxyTransferError(w, "user not logged in")
 		return
 	}
-	staged, conflicts, newRules, err := prepareImportedProxyRules(username, transfer.Rules)
+	canManageIngress := authAgent.UserHasPermission(r, auth.PermissionIngress) &&
+		!authAgent.UserViewOnly(r, auth.PermissionIngress)
+	staged, conflicts, newRules, err := prepareImportedProxyRules(username, transfer.Rules, canManageIngress)
 	if err != nil {
 		sendProxyTransferError(w, err.Error())
 		return
@@ -260,7 +263,7 @@ type stagedProxyRule struct {
 	hadConfig  bool
 }
 
-func prepareImportedProxyRules(username string, rules []*dynamicproxy.ProxyEndpoint) ([]*stagedProxyRule, []string, []string, error) {
+func prepareImportedProxyRules(username string, rules []*dynamicproxy.ProxyEndpoint, canManageIngress bool) ([]*stagedProxyRule, []string, []string, error) {
 	seen := map[string]bool{}
 	staged := make([]*stagedProxyRule, 0, len(rules))
 	conflicts := make([]string, 0)
@@ -316,7 +319,12 @@ func prepareImportedProxyRules(username string, rules []*dynamicproxy.ProxyEndpo
 			}
 		}
 		if secretSource != nil {
+			if !canManageIngress && proxyRuleListeningPortsChanged(endpoint, secretSource) {
+				return nil, nil, nil, fmt.Errorf("insufficient ingress permission to change listening ports for proxy rule %s", domain)
+			}
 			preserveProxyRuleSecrets(endpoint, secretSource)
+		} else if !canManageIngress && proxyRuleListeningPortsChanged(endpoint, nil) {
+			return nil, nil, nil, fmt.Errorf("insufficient ingress permission to set listening ports for proxy rule %s", domain)
 		}
 		if previous != nil || hadConfig {
 			conflicts = append(conflicts, domain)
@@ -352,7 +360,12 @@ func preserveProxyRuleSecrets(incoming, previous *dynamicproxy.ProxyEndpoint) {
 	if incoming.AuthenticationProvider != nil && previous.AuthenticationProvider != nil {
 		incomingProvider := incoming.AuthenticationProvider
 		previousProvider := previous.AuthenticationProvider
-		if incomingProvider.LDAPBindPassword == "" {
+		if incomingProvider.LDAPBindPassword == "" &&
+			incomingProvider.AuthMethod == dynamicproxy.AuthMethodLDAP &&
+			previousProvider.AuthMethod == dynamicproxy.AuthMethodLDAP &&
+			incomingProvider.LDAPRealmID == previousProvider.LDAPRealmID &&
+			incomingProvider.LDAPServerURL == previousProvider.LDAPServerURL &&
+			incomingProvider.LDAPBindDN == previousProvider.LDAPBindDN {
 			incomingProvider.LDAPBindPassword = previousProvider.LDAPBindPassword
 		}
 		normalizedForwardAuth, _ := stripUpstreamCredentials(previousProvider.ForwardAuthURL)
@@ -431,6 +444,30 @@ func redactUpstreamList(upstreams []*loadbalance.Upstream) {
 		redacted, _ := stripUpstreamCredentials(upstream.OriginIpOrDomain)
 		upstream.OriginIpOrDomain = redacted
 	}
+}
+
+func proxyRuleListeningPortsChanged(incoming, previous *dynamicproxy.ProxyEndpoint) bool {
+	if incoming == nil {
+		return false
+	}
+	if previous == nil {
+		return len(incoming.ListeningPorts) > 0
+	}
+	if len(incoming.ListeningPorts) != len(previous.ListeningPorts) {
+		return true
+	}
+	ports := make(map[string]int, len(previous.ListeningPorts))
+	for _, port := range previous.ListeningPorts {
+		ports[strings.ToLower(port)]++
+	}
+	for _, port := range incoming.ListeningPorts {
+		key := strings.ToLower(port)
+		if ports[key] == 0 {
+			return true
+		}
+		ports[key]--
+	}
+	return false
 }
 
 func preserveUpstreamCredentials(incoming, previous []*loadbalance.Upstream) {

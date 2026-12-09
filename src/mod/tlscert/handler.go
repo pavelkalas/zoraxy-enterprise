@@ -371,8 +371,12 @@ func (m *Manager) HandleDefaultCertCheck(w http.ResponseWriter, r *http.Request)
 }
 
 func (m *Manager) HandleSelfSignCertGenerate(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	// Get the common name from the request
-	cn, err := utils.GetPara(r, "cn")
+	cn, err := utils.PostPara(r, "cn")
 	if err != nil {
 		utils.SendErrorResponse(w, "Common name not provided")
 		return

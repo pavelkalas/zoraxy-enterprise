@@ -446,9 +446,9 @@
         }
 
         if (eabDirectoryURL != "" && newEABKID != "" && newEABHMAC != ""){
-            $.ajax({
+            $.cjax({
                 url: "/api/acme/autoRenew/setEAB",
-                method: "GET",
+                method: "POST",
                 data: {
                 acmeDirectoryURL: eabDirectoryURL,
                 kid: newEABKID,
@@ -458,6 +458,9 @@
                     if (data.error != undefined) {
                         msgbox("EAB update failed: " + data.error, false);
                     }
+                },
+                error: function() {
+                    msgbox("EAB update failed", false);
                 }
             });
         }

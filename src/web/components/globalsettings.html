@@ -565,13 +565,22 @@
             //Bind change events
             $("#developmentMode").off("change").on("change", function(data){
                 let enableDevMode = ($(this).find("input[type='checkbox']")[0].checked);
-                $.get("/api/proxy/developmentMode?enable=" + enableDevMode, function(data){
-                    if (enableDevMode){
-                        msgbox("Development mode enabled");
-                    }else{
-                        msgbox("Development mode disabled");
+                $.cjax({
+                    url: "/api/proxy/developmentMode",
+                    method: "POST",
+                    data: { enable: enableDevMode },
+                    success: function(data) {
+                        if (data.error !== undefined) {
+                            msgbox(data.error, false, 5000);
+                            setToggleStateSilently("#developmentMode", !enableDevMode);
+                        } else {
+                            msgbox(enableDevMode ? "Development mode enabled" : "Development mode disabled");
+                        }
+                    },
+                    error: function() {
+                        msgbox("Unable to update development mode", false, 5000);
+                        setToggleStateSilently("#developmentMode", !enableDevMode);
                     }
-
                 });
             });
         });
@@ -592,7 +601,11 @@
             $("#proxyProtocol").off("change").on("change", function(data){
                 let enableProxyProtocol = ($(this).find("input[type='checkbox']")[0].checked);
                 let quicWasEnabled = $("#enableQuic").find("input[type='checkbox']")[0].checked;
-                $.get("/api/proxy/proxyProtocol?enable=" + enableProxyProtocol, function(data){
+                $.cjax({
+                  url: "/api/proxy/proxyProtocol",
+                  method: "POST",
+                  data: { enable: enableProxyProtocol },
+                  success: function(data){
                     if (data.error != undefined){
                         msgbox(data.error, false, 5000);
                         //Revert checkbox state on error
@@ -607,6 +620,11 @@
                             msgbox("PROXY protocol disabled");
                         }
                     }
+                  },
+                  error: function() {
+                      msgbox("Unable to update PROXY protocol", false, 5000);
+                      setToggleStateSilently("#proxyProtocol", !enableProxyProtocol);
+                  }
                 });
             });
         });

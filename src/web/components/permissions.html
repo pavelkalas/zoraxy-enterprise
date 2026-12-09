@@ -1,0 +1,174 @@
+<style>
+    #permissions .permissionCard { margin: 1em 0; padding: 1.2em; }
+    #permissions .permissionGrid { max-height: 260px; overflow-y: auto; border: 1px solid var(--divider_color); border-radius: 0.4em; padding: 0.6em; }
+    #permissions.is-read-only .permissionMutation { display: none !important; }
+</style>
+<div class="standardContainer">
+    <h2>Permissions</h2>
+    <p>Manage section and proxy-domain access separately from user accounts.</p>
+    <div id="permissionsError" class="ui negative message" style="display:none;" role="alert"></div>
+    <div id="permissionsReadOnly" class="ui info message" style="display:none;">Only administrators can change users and permissions.</div>
+
+    <div class="ui segment permissionCard">
+        <h3>User access</h3>
+        <p>Non-admin users receive only the section and domain access explicitly selected here. The built-in admin role always has full access.</p>
+        <div class="ui form">
+            <div class="field">
+                <label for="permissionUser">User</label>
+                <select id="permissionUser"><option value="">Select a user</option></select>
+            </div>
+            <div id="permissionEditor" style="display:none;">
+                <div id="permissionAdminNotice" class="ui info message" style="display:none;">Administrators always have full access to all sections and domains.</div>
+                <h4>Section access</h4>
+                <p>Allow grants access; View only prevents changes. Changes to individual users do not follow role permission lists.</p>
+                <div id="permissionMatrix" class="permissionGrid"></div>
+                <h4>HTTP proxy domains</h4>
+                <div id="permissionDomainError" class="ui warning message" style="display:none;"></div>
+                <div class="ui checkbox" style="margin-bottom:0.6em;">
+                    <input type="checkbox" id="permissionDomainsAll">
+                    <label>Allow access to all domains</label>
+                </div>
+                <div id="permissionDomainGrid" class="permGrid permissionGrid"></div>
+                <button type="button" class="ui primary button permissionMutation" id="saveUserPermissions" style="margin-top:1em;">Save permissions</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="ui segment permissionCard">
+        <h3>Roles</h3>
+        <p>The admin role grants full access. Other roles are labels; their permission lists do not override each user's section access.</p>
+        <div class="tableScrollWrapper">
+            <table class="ui very compact basic unstackable celled table">
+                <thead><tr><th>Name</th><th>Description</th><th>Stored permissions</th><th style="width:5em; text-align:right;">Actions</th></tr></thead>
+                <tbody id="rolesTableBody"><tr><td colspan="4"><small>Loading roles...</small></td></tr></tbody>
+            </table>
+        </div>
+        <div id="editRoleSection" class="ui form permissionMutation" style="display:none;">
+            <div class="ui divider"></div>
+            <b class="ui header">Editing Role: <span id="editRoleNameLabel"></span></b>
+            <input type="hidden" id="editRoleOriginalName">
+            <div class="field"><label>Description (Optional)</label><input id="editRoleDescription" type="text" autocomplete="off"></div>
+            <label>Stored permissions</label>
+            <div id="editPermGrid" class="permGrid"></div>
+            <button type="button" class="ui basic button" onclick="saveRole();"><i class="ui green save icon"></i> Save Changes</button>
+            <button type="button" class="ui basic button" onclick="cancelEditRole();"><i class="ui grey cancel icon"></i> Cancel</button>
+        </div>
+        <div id="newRoleSection" class="ui form permissionMutation">
+            <div class="ui divider"></div>
+            <b class="ui header">Create New Role</b>
+            <div class="two stackable fields">
+                <div class="field"><label>Name</label><input id="newRoleName" type="text" placeholder="operator" autocomplete="off"></div>
+                <div class="field"><label>Description (Optional)</label><input id="newRoleDescription" type="text" autocomplete="off"></div>
+            </div>
+            <label>Stored permissions</label>
+            <div id="newPermGrid" class="permGrid"></div>
+            <button type="button" class="ui basic button" onclick="createRole();"><i class="ui green add icon"></i> Create Role</button>
+        </div>
+    </div>
+</div>
+<script>
+    var permissionUsers = [];
+    var permissionCanWrite = false;
+    var permissionDomainsAvailable = false;
+
+    function showPermissionError(message) {
+        $("#permissionsError").text(message).show();
+    }
+
+    function showSelectedUserPermissions() {
+        var username = $("#permissionUser").val();
+        var user = permissionUsers.find(function(item) { return item.username === username; });
+        $("#permissionEditor").toggle(!!user);
+        if (!user) return;
+        var isAdmin = user.role === "admin";
+        $("#permissionAdminNotice").toggle(isAdmin);
+        renderPermMatrix("permissionMatrix", user.tabPermissions || {});
+        var selectedDomains = user.domains || [];
+        var visibleHosts = proxyHosts;
+        proxyHosts = Array.from(new Set(proxyHosts.concat(selectedDomains)));
+        renderDomainCheckboxes("permissionDomainGrid", selectedDomains);
+        proxyHosts = visibleHosts;
+        $("#permissionDomainsAll").prop("checked", !!user.domainsAll);
+        $("#permissionMatrix input").prop("disabled", isAdmin || !permissionCanWrite);
+        $("#permissionDomainGrid input, #permissionDomainsAll").prop("disabled", isAdmin || !permissionCanWrite || !permissionDomainsAvailable);
+        $("#saveUserPermissions").prop("disabled", isAdmin || !permissionCanWrite);
+    }
+
+    function loadPermissionUsers() {
+        $.get("/api/users/list").done(function(users) {
+            if (!Array.isArray(users)) {
+                showPermissionError("Unable to load users and their permissions.");
+                return;
+            }
+            permissionUsers = users;
+            var select = $("#permissionUser");
+            var selected = select.val();
+            select.empty().append($("<option>").val("").text("Select a user"));
+            users.forEach(function(user) { select.append($("<option>").val(user.username).text(user.username)); });
+            select.val(selected);
+            showSelectedUserPermissions();
+        }).fail(function() {
+            showPermissionError("Unable to load users and their permissions.");
+        });
+    }
+
+    function loadPermissionDomains() {
+        permissionDomainsAvailable = false;
+        $("#permissionDomainError").hide();
+        $.get("/api/proxy/list?type=host").done(function(domains) {
+            if (!Array.isArray(domains)) {
+                $("#permissionDomainError").text("Unable to load proxy domains; existing domain access will not be changed.").show();
+                showSelectedUserPermissions();
+                return;
+            }
+            proxyHosts = domains.map(function(item) { return item.RootOrMatchingDomain; }).filter(function(host) { return host && host !== "/"; });
+            permissionDomainsAvailable = true;
+            showSelectedUserPermissions();
+        }).fail(function() {
+            $("#permissionDomainError").text("Unable to load proxy domains; existing domain access will not be changed.").show();
+            showSelectedUserPermissions();
+        });
+    }
+
+    $("#permissionUser").on("change", showSelectedUserPermissions);
+    $("#saveUserPermissions").on("click", function() {
+        var data = {
+            username: $("#permissionUser").val(),
+            tabPermissions: JSON.stringify(collectPermMatrix("permissionMatrix"))
+        };
+        if (permissionDomainsAvailable) {
+            data.domains = collectDomains("permissionDomainGrid");
+            data.domainsAll = $("#permissionDomainsAll").is(":checked");
+        }
+        $.cjax({
+            url: "/api/users/update",
+            method: "POST",
+            data: data,
+            success: function(result) {
+                if (result.error !== undefined) { msgbox(result.error, false); return; }
+                msgbox("Permissions updated");
+                loadPermissionUsers();
+                loadUsers();
+            },
+            error: function() { msgbox("Unable to save permissions.", false); }
+        });
+    });
+
+    tabSwitchEventBind["permissions"] = function() {
+        $("#permissionsError").hide();
+        permissionCanWrite = false;
+        $("#permissions").addClass("is-read-only");
+        $("#permissionsReadOnly").hide();
+        canManageUsers().done(function(canWrite) {
+            permissionCanWrite = canWrite;
+            $("#permissions").toggleClass("is-read-only", !canWrite);
+            $("#permissionsReadOnly").toggle(!canWrite);
+            renderPermissions("newPermGrid", []);
+            loadRoles();
+            loadPermissionUsers();
+            loadPermissionDomains();
+        }).fail(function() {
+            showPermissionError("Unable to check user management permissions.");
+        });
+    };
+</script>

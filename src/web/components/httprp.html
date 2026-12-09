@@ -2,6 +2,9 @@
     <div class="ui basic segment">
         <h2>HTTP Proxy</h2>
         <p>Proxy HTTP server with HTTP or HTTPS for multiple hosts. If you are only proxying for one host / domain, use Default Site instead.</p>
+        <button type="button" class="ui primary button" id="createHTTPProxyRuleButton" style="display:none;" onclick="openTabById('rules');">
+            <i class="plus icon"></i> Create HTTP Rule
+        </button>
     </div>
     <style>
         #httpProxyList .ui.toggle.checkbox input:checked ~ label::before{
@@ -847,6 +850,12 @@
 
 
 <script>
+    canCreateHTTPProxyRule().done(function(allowed) {
+        $("#createHTTPProxyRuleButton").toggle(allowed);
+    }).fail(function(error) {
+        console.error("Unable to check permission to create HTTP proxy rules:", error);
+    });
+
     var httpProxyList = []; //Proxy list of the current node
     var groupProxyRulesByRegisteredDomain = localStorage.getItem("httprp_group_by_registered_domain") !== "false";
     var pendingUnderAttackDomains = [];
@@ -1065,12 +1074,15 @@
                         hostnameRedirectPort = ":" + hostnameRedirectPort;
                     }
 
+                    let escapedRootOrMatchingDomain = escapeProxyListHtml(subd.RootOrMatchingDomain);
+
                     //Generate alias domain list
                     let aliasDomains = ``;
                     if (subd.MatchingDomainAlias != undefined && subd.MatchingDomainAlias.length > 0){
-                        aliasDomains = `<small class="aliasDomains" eptuuid="${subd.RootOrMatchingDomain}" style="color: #636363;">Alias: `;
+                        aliasDomains = `<small class="aliasDomains" eptuuid="${escapedRootOrMatchingDomain}" style="color: #636363;">Alias: `;
                         subd.MatchingDomainAlias.forEach(alias => {
-                            aliasDomains += `<a href="${httpProto}${alias}${hostnameRedirectPort}" target="_blank">${alias}</a>, `;
+                            let escapedAlias = escapeProxyListHtml(alias);
+                            aliasDomains += `<a href="${httpProto}${escapedAlias}${hostnameRedirectPort}" target="_blank">${escapedAlias}</a>, `;
                         });
                         aliasDomains = aliasDomains.substr(0, aliasDomains.length - 2); //Remove the last tailing seperator
                         aliasDomains += `</small><br>`;
@@ -1126,19 +1138,19 @@
                     let authDisplayEmpty = (subd.AuthenticationProvider.AuthMethod == 0x0);
                     
                     let isSubdomainRule = isProxySubdomainRule(subd.RootOrMatchingDomain, domainGroup);
-                    $("#httpProxyList").append(`<tr eptuuid="${subd.RootOrMatchingDomain}" payload="${subdData}" class="subdEntry${isGroupedDomain ? " domain-group-entry" : ""}" data-domain-group="${isGroupedDomain ? domainGroupID : ""}" data-domain-subdomain="${isSubdomainRule ? "true" : "false"}" style="${isGroupedDomain && localStorage.getItem("httprp_domain_group_" + domainGroupID) !== "true" ? "display:none;" : ""}">
+                    $("#httpProxyList").append(`<tr eptuuid="${escapedRootOrMatchingDomain}" payload="${subdData}" class="subdEntry${isGroupedDomain ? " domain-group-entry" : ""}" data-domain-group="${isGroupedDomain ? domainGroupID : ""}" data-domain-subdomain="${isSubdomainRule ? "true" : "false"}" style="${isGroupedDomain && localStorage.getItem("httprp_domain_group_" + domainGroupID) !== "true" ? "display:none;" : ""}">
                         <td class="collapsing ignoremw" style="padding-left:0.6em;">
-                            <input type="checkbox" class="uaSelect" data-host="${subd.RootOrMatchingDomain}">
+                            <input type="checkbox" class="uaSelect" data-host="${escapedRootOrMatchingDomain}">
                         </td>
                         <td class="collapsing ignoremw" datatype="enable">
                             <div class="ui toggle tiny fitted checkbox" style="margin-bottom: -0.5em; margin-right: 0.4em;" title="Enable / Disable Rule">
-                                <input type="checkbox" class="enableToggle" name="active" ${enableChecked} eptuuid="${subd.RootOrMatchingDomain}" onchange="handleProxyRuleToggle(this);">
+                                <input type="checkbox" class="enableToggle" name="active" ${enableChecked} eptuuid="${escapedRootOrMatchingDomain}" onchange="handleProxyRuleToggle(this);">
                                 <label></label>
                             </div>
                         </td>
                         <td data-label="" editable="true" datatype="inbound">
                             ${subd.UnderAttack ? '<span class="ui tiny red label"><i class="ui shield icon"></i>UNDER ATTACK</span> ' : ''}
-                            <a href="${httpProto}${subd.RootOrMatchingDomain}${hostnameRedirectPort}" target="_blank">${subd.RootOrMatchingDomain}</a> ${inboundTlsIcon}<br>
+                            <a href="${httpProto}${escapedRootOrMatchingDomain}${hostnameRedirectPort}" target="_blank">${escapedRootOrMatchingDomain}</a> ${inboundTlsIcon}<br>
                             ${aliasDomains}
                             <small class="accessRuleNameUnderHost" ruleid="${subd.AccessFilterUUID}"></small>
                         </td>
@@ -1603,6 +1615,7 @@
         let isChecked = object.checked;
         $.cjax({
             url: "/api/proxy/toggle",
+            method: "POST",
             data: {
                 "ep": endpointUUID,
                 "enable": isChecked
@@ -1655,6 +1668,7 @@
         let payload = JSON.stringify(domains);
         $.cjax({
             url: "/api/cert/selfsign",
+            method: "POST",
             data: {
                 "cn": uuid,
                 "domains": payload
@@ -1998,11 +2012,12 @@
         /* ------------ Downstream ------------ */
         let editor = $("#httprpEditModalWrapper");
         
+        let escapedHostname = escapeProxyListHtml(subd.RootOrMatchingDomain);
         //Check if the domain is wildcard domain, if yes do not render as a link
         if (subd.RootOrMatchingDomain.indexOf("*") > -1){
-            editor.find(".downstream_primary_hostname").html(subd.RootOrMatchingDomain);
+            editor.find(".downstream_primary_hostname").html(escapedHostname);
         }else{
-            editor.find(".downstream_primary_hostname").html(`<a href="//${subd.RootOrMatchingDomain}" target="_blank">${subd.RootOrMatchingDomain}</a>`);
+            editor.find(".downstream_primary_hostname").html(`<a href="//${escapedHostname}" target="_blank">${escapedHostname}</a>`);
         }
         editor.find(".BypassGlobalTLS").off('change');
         editor.find(".BypassGlobalTLS").prop("checked", subd.BypassGlobalTLS);

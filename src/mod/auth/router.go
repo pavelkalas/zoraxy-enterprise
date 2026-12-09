@@ -33,6 +33,17 @@ func denyWithJSON(w http.ResponseWriter, message string) {
 	w.Write([]byte("{\"error\":\"" + message + "\"}"))
 }
 
+// HandleMutation registers an endpoint that must never perform work through GET.
+func (router *RouterDef) HandleMutation(endpoint string, handler http.HandlerFunc) error {
+	return router.HandleFunc(endpoint, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		handler(w, r)
+	})
+}
+
 func (router *RouterDef) HandleFunc(endpoint string, handler func(http.ResponseWriter, *http.Request)) error {
 	//Check if the endpoint already registered
 	if _, exist := router.endpoints[endpoint]; exist {

@@ -426,19 +426,19 @@ func (a *AutoRenewer) saveRenewConfigToFile() error {
 
 // Handle update auto renew EAD configuration
 func (a *AutoRenewer) HanldeSetEAB(w http.ResponseWriter, r *http.Request) {
-	kid, err := utils.GetPara(r, "kid")
+	kid, err := utils.PostPara(r, "kid")
 	if err != nil {
 		utils.SendErrorResponse(w, "kid not set")
 		return
 	}
 
-	hmacEncoded, err := utils.GetPara(r, "hmacEncoded")
+	hmacEncoded, err := utils.PostPara(r, "hmacEncoded")
 	if err != nil {
 		utils.SendErrorResponse(w, "hmacEncoded not set")
 		return
 	}
 
-	acmeDirectoryURL, err := utils.GetPara(r, "acmeDirectoryURL")
+	acmeDirectoryURL, err := utils.PostPara(r, "acmeDirectoryURL")
 	if err != nil {
 		utils.SendErrorResponse(w, "acmeDirectoryURL not set")
 		return

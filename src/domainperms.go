@@ -38,6 +38,75 @@ func requireDomainAccess(w http.ResponseWriter, r *http.Request, host string) bo
 	return false
 }
 
+func requireProxyDomain(parameter string, allowRootType bool, handler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if requireAuth && !(allowRootType && r.FormValue("type") == "root") {
+			host := r.FormValue(parameter)
+			if host == "" {
+				utils.SendErrorResponse(w, "endpoint not defined")
+				return
+			}
+			if !requireDomainAccess(w, r, host) {
+				return
+			}
+		}
+		handler(w, r)
+	}
+}
+
+func requireUpstreamAccess(method string, handler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != method {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if requireAuth {
+			var endpoint string
+			var err error
+			if method == http.MethodGet {
+				endpoint, err = utils.GetPara(r, "ep")
+			} else {
+				endpoint, err = utils.PostPara(r, "ep")
+			}
+			if err != nil {
+				utils.SendErrorResponse(w, "endpoint not defined")
+				return
+			}
+			if !requireDomainAccess(w, r, endpoint) {
+				return
+			}
+		}
+		handler(w, r)
+	}
+}
+
+func requireVdirAccess(method, endpointParameter string, handler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != method {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if requireAuth {
+			endpointType, err := utils.PostPara(r, "type")
+			if err != nil {
+				utils.SendErrorResponse(w, "type not defined")
+				return
+			}
+			if endpointType == "host" {
+				endpoint, err := utils.PostPara(r, endpointParameter)
+				if err != nil {
+					utils.SendErrorResponse(w, "endpoint not defined")
+					return
+				}
+				if !requireDomainAccess(w, r, endpoint) {
+					return
+				}
+			}
+		}
+		handler(w, r)
+	}
+}
+
 // handleDomainPermissions - GET vrací seznam uživatelů a kdo má k doméně přístup,
 // POST uloží, kteří uživatelé k doméně přístup mají.
 func handleDomainPermissions(w http.ResponseWriter, r *http.Request) {

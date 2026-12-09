@@ -2,24 +2,23 @@
     #users .userFormSection .field { margin-bottom: 0.6em !important; }
     #users .tableScrollWrapper { overflow-x: auto; }
     #users .ui.table td { overflow-wrap: anywhere; word-break: break-word; }
-    #users .permGrid {
+    #users.is-read-only .userMutation { display: none !important; }
+    #permissions .permGrid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
         gap: 0.2em 1em;
     }
-    #users .permGrid .field { margin-bottom: 0.2em !important; }
+    #permissions .permGrid .field { margin-bottom: 0.2em !important; }
+    #permissions .tableScrollWrapper { overflow-x: auto; }
 </style>
 <div class="standardContainer">
-    <h2>Users & Roles</h2>
-    <p>Manage management interface users, roles and their permissions.</p>
+    <h2>Users</h2>
+    <p>Manage management interface accounts and sign-in settings. Configure access in Permissions.</p>
+    <div id="usersReadOnly" class="ui info message" style="display:none;">Only administrators can change users and permissions.</div>
+    <div id="usersAccessError" class="ui negative message" style="display:none;" role="alert"></div>
     <div class="ui divider"></div>
 
-    <div class="ui top attached tabular menu">
-        <a class="item active" data-tab="users"><i class="ui green user circle icon"></i> Users</a>
-        <a class="item" data-tab="roles"><i class="ui blue bookmark icon"></i> Roles</a>
-    </div>
-
-    <div class="ui bottom attached active tab segment" data-tab="users">
+    <div>
         <h4 class="ui header">Registered Users</h4>
         <div class="tableScrollWrapper">
             <table class="ui very compact basic unstackable celled table">
@@ -40,7 +39,7 @@
             </table>
         </div>
 
-        <div id="editUserSection" class="ui form userFormSection" style="display:none;">
+        <div id="editUserSection" class="ui form userFormSection userMutation" style="display:none;">
             <div class="ui divider"></div>
             <b class="ui header">Editing User: <span id="editUsernameLabel"></span></b>
             <p>Update the user and click "Save Changes". Leave password blank to keep the current one.</p>
@@ -81,25 +80,11 @@
                     </div>
                 </div>
             </div>
-            <div class="field">
-                <label>Domains (Reverse Proxy)</label>
-                <small style="opacity:0.7;">Which proxy domains this user can see and manage. Admin always sees all.</small>
-                <div class="ui toggle checkbox" style="margin-bottom:0.5em;">
-                    <input type="checkbox" id="editDomainsAll">
-                    <label>Can access ALL domains (global)</label>
-                </div>
-                <div id="editDomainGrid" class="permGrid" style="max-height:220px; overflow-y:auto; border:1px solid var(--divider_color); border-radius:0.4em; padding:0.5em;"></div>
-            </div>
-            <div class="field">
-                <label>Tab Permissions</label>
-                <small style="opacity:0.7;">Per-tab access. "Allow" = tab visible, "View only" = read only (cannot change anything).</small>
-                <div id="editPermMatrix" style="max-height:280px; overflow-y:auto;"></div>
-            </div>
             <button class="ui basic button" onclick="saveUser();"><i class="ui green save icon"></i> Save Changes</button>
             <button class="ui basic button" onclick="cancelEditUser();"><i class="ui grey cancel icon"></i> Cancel</button>
         </div>
 
-        <div id="newUserSection" class="ui form userFormSection">
+        <div id="newUserSection" class="ui form userFormSection userMutation">
             <div class="ui divider"></div>
             <b class="ui header">Register New User</b>
             <p>Create a new management interface user. Users can only be created by an administrator.</p>
@@ -130,74 +115,8 @@
                     </div>
                 </div>
             </div>
-            <div class="field">
-                <label>Domains (Reverse Proxy)</label>
-                <small style="opacity:0.7;">Which proxy domains this user can see and manage. Admin always sees all.</small>
-                <div class="ui toggle checkbox" style="margin-bottom:0.5em;">
-                    <input type="checkbox" id="newDomainsAll">
-                    <label>Can access ALL domains (global)</label>
-                </div>
-                <div id="newDomainGrid" class="permGrid" style="max-height:220px; overflow-y:auto; border:1px solid var(--divider_color); border-radius:0.4em; padding:0.5em;"></div>
-            </div>
-            <div class="field">
-                <label>Tab Permissions</label>
-                <small style="opacity:0.7;">Per-tab access. "Allow" = tab visible, "View only" = read only (cannot change anything).</small>
-                <div id="newPermMatrix" style="max-height:280px; overflow-y:auto;"></div>
-            </div>
+            <p>New non-admin users start without access. Grant access on the Permissions page.</p>
             <button class="ui basic button" onclick="createUser();"><i class="ui green add icon"></i> Register User</button>
-        </div>
-    </div>
-
-    <!-- ============ ROLES ============ -->
-    <div class="ui bottom attached tab segment" data-tab="roles">
-        <h4 class="ui header">Roles</h4>
-        <p>Roles group a set of permissions. The built-in <b>admin</b> role always has full access and cannot be deleted.</p>
-        <div class="tableScrollWrapper">
-            <table class="ui very compact basic unstackable celled table">
-                <thead>
-                    <tr>
-                        <th>Name</th>
-                        <th>Description</th>
-                        <th>Permissions</th>
-                        <th style="width:5em; text-align:right;">Actions</th>
-                    </tr>
-                </thead>
-                <tbody id="rolesTableBody">
-                    <tr><td colspan="4"><small>Loading roles...</small></td></tr>
-                </tbody>
-            </table>
-        </div>
-
-        <div id="editRoleSection" class="ui form userFormSection" style="display:none;">
-            <div class="ui divider"></div>
-            <b class="ui header">Editing Role: <span id="editRoleNameLabel"></span></b>
-            <input type="hidden" id="editRoleOriginalName">
-            <div class="field">
-                <label>Description (Optional)</label>
-                <input id="editRoleDescription" type="text" placeholder="Role description" autocomplete="off">
-            </div>
-            <label>Permissions</label>
-            <div id="editPermGrid" class="permGrid"></div>
-            <button class="ui basic button" onclick="saveRole();"><i class="ui green save icon"></i> Save Changes</button>
-            <button class="ui basic button" onclick="cancelEditRole();"><i class="ui grey cancel icon"></i> Cancel</button>
-        </div>
-
-        <div id="newRoleSection" class="ui form userFormSection">
-            <div class="ui divider"></div>
-            <b class="ui header">Create New Role</b>
-            <div class="two stackable fields">
-                <div class="field">
-                    <label>Name</label>
-                    <input id="newRoleName" type="text" placeholder="operator" autocomplete="off">
-                </div>
-                <div class="field">
-                    <label>Description (Optional)</label>
-                    <input id="newRoleDescription" type="text" placeholder="Role description" autocomplete="off">
-                </div>
-            </div>
-            <label>Permissions</label>
-            <div id="newPermGrid" class="permGrid"></div>
-            <button class="ui basic button" onclick="createRole();"><i class="ui green add icon"></i> Create Role</button>
         </div>
     </div>
 </div>
@@ -231,6 +150,19 @@
 
     var roleList = [];
     var authRealmOptions = [{ id: "local", name: "Local account", type: "local" }];
+
+    function canManageUsers() {
+        return $.get("/api/auth/authEnabled").then(function(enabled) {
+            if (enabled === false) return true;
+            if (enabled !== true) return $.Deferred().reject("Invalid authentication status").promise();
+            return $.get("/api/auth/myRole").then(function(user) {
+                if (!user || typeof user.role !== "string") {
+                    return $.Deferred().reject("Invalid account role").promise();
+                }
+                return user.role === "admin";
+            });
+        });
+    }
 
     function loadAuthRealmOptions(callback) {
         $.get("/api/auth/realms", function(options) {
@@ -307,14 +239,6 @@
         return out.join(",");
     }
 
-    function loadProxyHosts() {
-        $.get("/api/proxy/list?type=host", function(data) {
-            if (!data || data.error !== undefined) { return; }
-            proxyHosts = data.map(function(ep) { return ep.RootOrMatchingDomain; }).filter(function(h) { return h !== "/"; });
-            renderDomainCheckboxes("newDomainGrid", []);
-        });
-    }
-
     /* ============ TAB PERMISSIONS ============ */
     function renderPermMatrix(containerId, selectedMap) {
         var selected = selectedMap || {};
@@ -325,8 +249,8 @@
             var view = selected[p.key] && selected[p.key].viewOnly ? "checked" : "";
             html += '<tr>' +
                 '<td>' + p.label + '</td>' +
-                '<td style="text-align:center;"><div class="ui checkbox"><input type="checkbox" class="permAllow" data-key="' + p.key + '" ' + allow + '></div></td>' +
-                '<td style="text-align:center;"><div class="ui checkbox"><input type="checkbox" class="permView" data-key="' + p.key + '" ' + view + '></div></td>' +
+                '<td style="text-align:center;"><div class="ui checkbox"><input type="checkbox" class="permAllow" data-key="' + p.key + '" aria-label="Allow ' + p.label + '" ' + allow + '></div></td>' +
+                '<td style="text-align:center;"><div class="ui checkbox"><input type="checkbox" class="permView" data-key="' + p.key + '" aria-label="' + p.label + ' view only" ' + view + '></div></td>' +
                 '</tr>';
         });
         html += '</tbody></table>';
@@ -388,15 +312,14 @@
                 '<td>' + domainsDisplay + '</td>' +
                 '<td>' + pwDisplay + '</td>' +
                 '<td style="text-align:right; white-space:nowrap;">' +
-                    '<button class="ui mini icon basic button" title="Edit user" onclick="openEditUser(this);"><i class="edit icon"></i></button>' +
-                    '<button class="ui mini icon basic red button" title="Delete user" onclick="deleteUser(this);"><i class="trash icon"></i></button>' +
+                    '<button class="ui mini icon basic button userMutation" title="Edit user" onclick="openEditUser(this);"><i class="edit icon"></i></button>' +
+                    '<button class="ui mini icon basic red button userMutation" title="Delete user" onclick="deleteUser(this);"><i class="trash icon"></i></button>' +
                 '</td></tr>');
         });
     }
 
     function openEditUser(btn) {
         var row = $(btn).closest(".userRow");
-        var domains = (row.attr("data-domains") || "").split(",").filter(function(d) { return d !== ""; });
         $("#editOriginalUsername").val(row.attr("data-username"));
         $("#editUsernameLabel").text(row.attr("data-username"));
         $("#editEmail").val(row.attr("data-email"));
@@ -415,11 +338,6 @@
         $("#editDirectoryUsername").val(row.attr("data-directoryusername") || "");
         $("#directoryUsernameField").toggle(($("#editRealmID").val() || "local") !== "local");
         $("#editMustChangePassword").prop("checked", row.attr("data-mustchange") === "1");
-        $("#editDomainsAll").prop("checked", row.attr("data-domainsall") === "1");
-        renderDomainCheckboxes("editDomainGrid", domains);
-        var tabperms = {};
-        try { tabperms = JSON.parse(row.attr("data-tabperms") || "{}"); } catch (e) { tabperms = {}; }
-        renderPermMatrix("editPermMatrix", tabperms);
         $("#editUserSection").show();
         $("#newUserSection").hide();
         $("#editRole").dropdown("set selected", row.attr("data-role"));
@@ -450,19 +368,13 @@
                 email: email,
                 password: password,
                 role: role,
-                mustChangePassword: mustChange,
-                domains: collectDomains("newDomainGrid"),
-                domainsAll: $("#newDomainsAll").is(":checked"),
-                tabPermissions: JSON.stringify(collectPermMatrix("newPermMatrix"))
+                mustChangePassword: mustChange
             },
             success: function(data) {
                 if (data.error !== undefined) { msgbox(data.error, false); return; }
                 msgbox("User created");
                 $("#newUsername").val(""); $("#newEmail").val(""); $("#newPassword").val("");
                 $("#newMustChangePassword").prop("checked", false);
-                $("#newDomainsAll").prop("checked", false);
-                renderDomainCheckboxes("newDomainGrid", []);
-                renderPermMatrix("newPermMatrix", {});
                 loadUsers();
             }
         });
@@ -480,10 +392,7 @@
                 role: $("#editRole").val(),
                 realmID: $("#editRealmID").val() || "local",
                 directoryUsername: $("#editDirectoryUsername").val().trim(),
-                mustChangePassword: $("#editMustChangePassword").is(":checked"),
-                domains: collectDomains("editDomainGrid"),
-                domainsAll: $("#editDomainsAll").is(":checked"),
-                tabPermissions: JSON.stringify(collectPermMatrix("editPermMatrix"))
+                mustChangePassword: $("#editMustChangePassword").is(":checked")
             },
             success: function(data) {
                 if (data.error !== undefined) { msgbox(data.error, false); return; }
@@ -526,13 +435,17 @@
     function loadRoles(callback) {
         $("#rolesTableBody").html('<tr><td colspan="4"><small>Loading roles...</small></td></tr>');
         $.get("/api/users/roles/list", function(data) {
-            var roles = Array.isArray(data) ? data : [];
-            populateRoleDropdowns(roles);
-            renderRoles(roles);
-            if (callback) callback(roles);
+            if (!Array.isArray(data)) {
+                $("#rolesTableBody").html('<tr><td colspan="4"><i class="ui red warning circle icon"></i> Failed to load roles</td></tr>');
+                if (callback) callback();
+                return;
+            }
+            populateRoleDropdowns(data);
+            renderRoles(data);
+            if (callback) callback(data);
         }).fail(function() {
             $("#rolesTableBody").html('<tr><td colspan="4"><i class="ui red warning circle icon"></i> Failed to load roles</td></tr>');
-            if (callback) callback([]);
+            if (callback) callback();
         });
     }
 
@@ -552,8 +465,8 @@
             var descDisplay = escapeHtml(r.description) || '<span style="opacity:0.5;">—</span>';
             var actions = isAdmin
                 ? '<span style="opacity:0.5;" title="Built-in">built-in</span>'
-                : '<button class="ui mini icon basic button" title="Edit role" onclick="openEditRole(this);"><i class="edit icon"></i></button>' +
-                  '<button class="ui mini icon basic red button" title="Delete role" onclick="deleteRole(this);"><i class="trash icon"></i></button>';
+                : '<button class="ui mini icon basic button permissionMutation" title="Edit role" onclick="openEditRole(this);"><i class="edit icon"></i></button>' +
+                  '<button class="ui mini icon basic red button permissionMutation" title="Delete role" onclick="deleteRole(this);"><i class="trash icon"></i></button>';
             body.append('<tr class="roleRow" data-name="' + escapeHtml(r.name) + '" data-description="' + escapeHtml(r.description) + '" data-perms="' + escapeHtml(perms.join(",")) + '">' +
                 '<td>' + escapeHtml(r.name) + (isAdmin ? ' <span class="ui tiny blue label">admin</span>' : '') + '</td>' +
                 '<td>' + descDisplay + '</td>' +
@@ -640,13 +553,20 @@
     }
 
     /* ============ INIT ============ */
-    $(".tabular.menu .item").tab();
-    renderPermissions("newPermGrid", []);
-    renderPermMatrix("newPermMatrix", {});
     loadAuthRealmOptions();
     $("#editRealmID").on("change", function() {
         $("#directoryUsernameField").toggle(($(this).val() || "local") !== "local");
     });
-    loadProxyHosts();
+    $("#users").addClass("is-read-only");
+    tabSwitchEventBind["users"] = function() {
+        $("#users").addClass("is-read-only");
+        $("#usersReadOnly, #usersAccessError").hide();
+        canManageUsers().done(function(canWrite) {
+            $("#users").toggleClass("is-read-only", !canWrite);
+            $("#usersReadOnly").toggle(!canWrite);
+        }).fail(function() {
+            $("#usersAccessError").text("Unable to check user management permissions.").show();
+        });
+    };
     loadRoles(function() { loadUsers(); });
 </script>
