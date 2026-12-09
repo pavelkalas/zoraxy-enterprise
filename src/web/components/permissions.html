@@ -2,12 +2,60 @@
     #permissions .permissionCard { margin: 1em 0; padding: 1.2em; }
     #permissions .permissionGrid { max-height: 260px; overflow-y: auto; border: 1px solid var(--divider_color); border-radius: 0.4em; padding: 0.6em; }
     #permissions.is-read-only .permissionMutation { display: none !important; }
+    #permissions .accessPreview { display: grid; grid-template-columns: minmax(180px, 250px) minmax(0, 1fr); gap: 1em; margin-top: 1em; }
+    #permissions .accessPreviewNav { background: var(--sidebar_background, rgba(128, 128, 128, 0.08)); border: 1px solid var(--divider_color); border-radius: 0.5em; padding: 0.7em; max-height: 480px; overflow-y: auto; }
+    #permissions .accessPreviewGroup { font-weight: bold; opacity: 0.7; margin: 0.8em 0.5em 0.3em; font-size: 0.85em; }
+    #permissions .accessPreviewItem { display: block; width: 100%; text-align: left; background: transparent; color: inherit; border: 0; border-radius: 0.35em; padding: 0.5em 0.7em; cursor: pointer; }
+    #permissions .accessPreviewItem:hover, #permissions .accessPreviewItem.active { background: rgba(100, 140, 200, 0.18); }
+    #permissions .accessPreviewContent { border: 1px solid var(--divider_color); border-radius: 0.5em; padding: 1em; min-width: 0; }
+    #permissions .accessPreviewDomains { overflow-wrap: anywhere; }
+    @media (max-width: 700px) { #permissions .accessPreview { grid-template-columns: 1fr; } #permissions .accessPreviewNav { max-height: 220px; } }
 </style>
 <div class="standardContainer">
     <h2>Permissions</h2>
     <p>Manage section and proxy-domain access separately from user accounts.</p>
     <div id="permissionsError" class="ui negative message" style="display:none;" role="alert"></div>
     <div id="permissionsReadOnly" class="ui info message" style="display:none;">Only administrators can change users and permissions.</div>
+
+    <div class="ui segment permissionCard">
+        <h3>Access preview</h3>
+        <p>Preview the navigation and domain access of a user without signing in as them. This is a read-only illustration, not their live session or page contents.</p>
+        <div class="ui form">
+            <div class="two stackable fields">
+                <div class="field">
+                    <label for="accessPreviewMode">Preview by</label>
+                    <select id="accessPreviewMode">
+                        <option value="user">User</option>
+                        <option value="role">Role</option>
+                    </select>
+                </div>
+                <div class="field" id="accessPreviewRoleField" style="display:none;">
+                    <label for="accessPreviewRole">Role</label>
+                    <select id="accessPreviewRole"><option value="">Select a role</option></select>
+                </div>
+                <div class="field">
+                    <label for="accessPreviewUser">User</label>
+                    <select id="accessPreviewUser"><option value="">Select a user</option></select>
+                </div>
+            </div>
+        </div>
+        <div id="accessPreviewRoleNotice" class="ui info message" style="display:none;">Non-admin roles do not determine effective permissions. Select a member to see their individual access.</div>
+        <div id="accessPreviewEmpty" class="ui message">Select a user to preview their access.</div>
+        <div id="accessPreviewResult" style="display:none;">
+            <div id="accessPreviewSessionNotice" class="ui warning message" style="display:none;">This local user must change their password before accessing management APIs. The preview below shows their access after the password change.</div>
+            <div class="accessPreview">
+                <nav id="accessPreviewNav" class="accessPreviewNav" aria-label="Preview navigation"></nav>
+                <div class="accessPreviewContent">
+                    <h4 id="accessPreviewTitle"></h4>
+                    <p id="accessPreviewAccess"></p>
+                    <div id="accessPreviewRule" class="ui info message" style="display:none;"></div>
+                    <h4>Proxy domain access</h4>
+                    <div id="accessPreviewDomains" class="accessPreviewDomains"></div>
+                    <p><small>Actual page data, plugins, recent items, and session-specific restrictions are not simulated.</small></p>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <div class="ui segment permissionCard">
         <h3>User access</h3>
@@ -68,8 +116,99 @@
 </div>
 <script>
     var permissionUsers = [];
+    var permissionUsersRequestId = 0;
     var permissionCanWrite = false;
     var permissionDomainsAvailable = false;
+
+    function updateAccessPreviewRoles() {
+        var select = $("#accessPreviewRole");
+        var selected = select.val();
+        select.empty().append($("<option>").val("").text("Select a role"));
+        roleList.forEach(function(role) { select.append($("<option>").val(role.name).text(role.name)); });
+        select.val(selected || "");
+        updateAccessPreviewUsers();
+    }
+
+    function updateAccessPreviewUsers() {
+        var byRole = $("#accessPreviewMode").val() === "role";
+        var role = $("#accessPreviewRole").val();
+        var select = $("#accessPreviewUser");
+        var selected = select.val();
+        var users = permissionUsers.filter(function(user) { return !byRole || (role && user.role === role); });
+        $("#accessPreviewRoleField, #accessPreviewRoleNotice").toggle(byRole);
+        select.empty().append($("<option>").val("").text("Select a user"));
+        users.forEach(function(user) { select.append($("<option>").val(user.username).text(user.username)); });
+        select.val(users.some(function(user) { return user.username === selected; }) ? selected : "");
+        select.prop("disabled", byRole && !role);
+        $("#accessPreviewEmpty").text(byRole && role && !users.length ? "No users are assigned to this role." : "Select a user to preview their access.");
+        renderAccessPreview();
+    }
+
+    function renderAccessPreview(selectedTag) {
+        var username = $("#accessPreviewUser").val();
+        var user = permissionUsers.find(function(item) { return item.username === username; });
+        $("#accessPreviewResult").toggle(!!user);
+        $("#accessPreviewEmpty").toggle(!user);
+        if (!user) return;
+
+        var admin = user.role === "admin";
+        var permissions = user.tabPermissions || {};
+        var nav = $("#accessPreviewNav").empty();
+        var entries = [];
+        function addItem(element, container) {
+            var item = $(element);
+            var tag = item.attr("tag");
+            var permission = TAG_PERMISSIONS[tag];
+            if (!tag || (tag === "adminops" && !admin) || (permission && !admin && !(permissions[permission] && permissions[permission].allow))) return;
+            var label = item.clone().children().remove().end().text().trim();
+            if (!label) return;
+            entries.push({ tag: tag, label: label, permission: permission });
+            container.append($("<button>").attr({ type: "button", "data-tag": tag }).addClass("accessPreviewItem").text(label));
+        }
+        $("#mainmenu").children().each(function() {
+            var item = $(this);
+            if (item.is("a.item[tag]")) {
+                addItem(this, nav);
+            } else if (item.hasClass("menugroup-container")) {
+                var group = $("<div>");
+                item.find(".menugroup-items > a.item[tag]").each(function() { addItem(this, group); });
+                if (group.children().length) {
+                    nav.append($("<div>").addClass("accessPreviewGroup").text(item.find(".menugroup-header span").first().text()));
+                    nav.append(group);
+                }
+            }
+        });
+        var current = entries.find(function(entry) { return entry.tag === selectedTag; }) || entries[0];
+        nav.find("button").on("click", function() {
+            var tag = $(this).attr("data-tag");
+            renderAccessPreview(tag);
+            nav.find("button").filter(function() { return $(this).attr("data-tag") === tag; }).trigger("focus");
+        });
+        nav.find("button").filter(function() { return $(this).attr("data-tag") === current.tag; }).addClass("active").attr("aria-current", "page");
+        $("#accessPreviewTitle").text(current.label);
+        var readOnly = !admin && current.permission && permissions[current.permission] && permissions[current.permission].viewOnly;
+        if (!admin && current.permission === "users") {
+            $("#accessPreviewAccess").text("Visible. Only administrators can change users and permissions.");
+        } else if (readOnly) {
+            $("#accessPreviewAccess").text("Visible with view-only access.");
+        } else {
+            $("#accessPreviewAccess").text(current.permission || current.tag === "adminops" ? "Visible with access to this section." : "Visible in navigation.");
+        }
+        var canCreate = admin || (permissions.httprp && permissions.httprp.allow && !permissions.httprp.viewOnly &&
+            permissions.rules && permissions.rules.allow && !permissions.rules.viewOnly);
+        $("#accessPreviewRule").toggle(current.tag === "httprp").text(canCreate ? "Create HTTP Rule is available." : "Create HTTP Rule is unavailable.");
+        var domains = $("#accessPreviewDomains").empty();
+        if (admin || user.domainsAll) {
+            domains.text("All proxy domains.");
+        } else if (Array.isArray(user.domains) && user.domains.length) {
+            var list = $("<ul>");
+            user.domains.forEach(function(domain) { list.append($("<li>").text(domain)); });
+            domains.append(list);
+        } else {
+            domains.text("No proxy domains assigned.");
+        }
+        $("#accessPreviewSessionNotice").toggle(!!user.mustChangePassword && !user.realmID);
+    }
 
     function showPermissionError(message) {
         $("#permissionsError").text(message).show();
@@ -95,7 +234,12 @@
     }
 
     function loadPermissionUsers() {
+        var requestId = ++permissionUsersRequestId;
+        permissionUsers = [];
+        updateAccessPreviewUsers();
+        showSelectedUserPermissions();
         $.get("/api/users/list").done(function(users) {
+            if (requestId !== permissionUsersRequestId) return;
             if (!Array.isArray(users)) {
                 showPermissionError("Unable to load users and their permissions.");
                 return;
@@ -106,8 +250,10 @@
             select.empty().append($("<option>").val("").text("Select a user"));
             users.forEach(function(user) { select.append($("<option>").val(user.username).text(user.username)); });
             select.val(selected);
+            updateAccessPreviewUsers();
             showSelectedUserPermissions();
         }).fail(function() {
+            if (requestId !== permissionUsersRequestId) return;
             showPermissionError("Unable to load users and their permissions.");
         });
     }
@@ -131,6 +277,8 @@
     }
 
     $("#permissionUser").on("change", showSelectedUserPermissions);
+    $("#accessPreviewMode, #accessPreviewRole").on("change", updateAccessPreviewUsers);
+    $("#accessPreviewUser").on("change", function() { renderAccessPreview(); });
     $("#saveUserPermissions").on("click", function() {
         var data = {
             username: $("#permissionUser").val(),
@@ -164,7 +312,13 @@
             $("#permissions").toggleClass("is-read-only", !canWrite);
             $("#permissionsReadOnly").toggle(!canWrite);
             renderPermissions("newPermGrid", []);
-            loadRoles();
+            loadRoles(function(roles) {
+                if (!roles) {
+                    roleList = [];
+                    updateAccessPreviewRoles();
+                    showPermissionError("Unable to load roles for access preview.");
+                }
+            });
             loadPermissionUsers();
             loadPermissionDomains();
         }).fail(function() {

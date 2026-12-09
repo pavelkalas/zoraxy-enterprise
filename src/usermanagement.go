@@ -25,6 +25,7 @@ func RegisterUserManagementAPIs(authRouter *auth.RouterDef) {
 	authRouter.HandleFunc("/api/users/create", requireAdminUserMutation(handleUserCreate))
 	authRouter.HandleFunc("/api/users/update", requireAdminUserMutation(handleUserUpdate))
 	authRouter.HandleFunc("/api/users/delete", requireAdminUserMutation(handleUserDelete))
+	authRouter.HandleFunc("/api/users/quotas", requireAdminUserMutation(handleUpdateProxyQuotas))
 
 	// Role
 	authRouter.HandleFunc("/api/users/roles/list", handleRolesList)
@@ -59,9 +60,7 @@ func countAdmins() int {
 }
 
 func handleUsersList(w http.ResponseWriter, r *http.Request) {
-	users := authAgent.ListUserObjects()
-	js, _ := json.Marshal(users)
-	utils.SendJSONResponse(w, string(js))
+	writeUsersWithQuotas(w)
 }
 
 func handleUserCreate(w http.ResponseWriter, r *http.Request) {

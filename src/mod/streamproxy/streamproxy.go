@@ -32,6 +32,7 @@ const (
 )
 
 type ProxyRelayOptions struct {
+	CreatedBy            string
 	Name                 string
 	ListeningAddr        string
 	ProxyAddr            string
@@ -59,6 +60,7 @@ type ProxyRuleUpdateConfig struct {
 
 type ProxyRelayInstance struct {
 	/* Runtime Config */
+	CreatedBy            string               `json:",omitempty"`
 	UUID                 string               //A UUIDv4 representing this config
 	Name                 string               //Name of the config
 	Running              bool                 //Status, read only
@@ -202,13 +204,14 @@ func (m *Manager) logf(message string, originalError error) {
 }
 
 // NewConfig creates a new proxy relay config with the given options
-func (m *Manager) NewConfig(config *ProxyRelayOptions) string {
+func (m *Manager) NewConfig(config *ProxyRelayOptions) (string, error) {
 	//Generate two zero value for int64
 	aAcc := int64(0)
 	bAcc := int64(0)
 	//Generate a new config from options
 	configUUID := uuid.New().String()
 	thisConfig := ProxyRelayInstance{
+		CreatedBy:                   config.CreatedBy,
 		UUID:                        configUUID,
 		Name:                        config.Name,
 		ListeningAddress:            config.ListeningAddr,
@@ -226,9 +229,33 @@ func (m *Manager) NewConfig(config *ProxyRelayOptions) string {
 		udpClientMap:                sync.Map{},
 		parent:                      m,
 	}
+	data, err := json.Marshal(&thisConfig)
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(m.Options.ConfigStore, configUUID+".config")
+	file, err := os.CreateTemp(m.Options.ConfigStore, ".stream-config-*")
+	if err != nil {
+		return "", err
+	}
+	tempPath := file.Name()
+	if err = file.Chmod(0775); err == nil {
+		_, err = file.Write(data)
+	}
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(tempPath, path)
+	}
+	if err != nil {
+		if removeErr := os.Remove(tempPath); removeErr != nil && !os.IsNotExist(removeErr) {
+			return "", errors.Join(err, removeErr)
+		}
+		return "", err
+	}
 	m.Configs = append(m.Configs, &thisConfig)
-	m.SaveConfigToDatabase()
-	return configUUID
+	return configUUID, nil
 }
 
 func (m *Manager) GetConfigByUUID(configUUID string) (*ProxyRelayInstance, error) {

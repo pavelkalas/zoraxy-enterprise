@@ -5,6 +5,15 @@
         <button type="button" class="ui primary button" id="createHTTPProxyRuleButton" style="display:none;" onclick="openTabById('rules');">
             <i class="plus icon"></i> Create HTTP Rule
         </button>
+        <div class="ui segment">
+            <h4>Request routing simulation</h4>
+            <p>Inspect a possible route without sending a request. Earlier routing rules and runtime conditions may change the result.</p>
+            <div class="ui action input" style="max-width: 100%; width: 40em;">
+                <input id="proxyDiagnosticURL" type="url" placeholder="https://example.com/path">
+                <button type="button" class="ui button" onclick="runProxyDiagnostic()">Simulate</button>
+            </div>
+            <div id="proxyDiagnosticResult" aria-live="polite"></div>
+        </div>
     </div>
     <style>
         #httpProxyList .ui.toggle.checkbox input:checked ~ label::before{
@@ -850,6 +859,23 @@
 
 
 <script>
+    function runProxyDiagnostic() {
+        var result = $("#proxyDiagnosticResult").empty();
+        $.ajax({
+            url: "/api/proxy/diagnostic",
+            method: "GET",
+            data: {url: $("#proxyDiagnosticURL").val()},
+            success: function(data) {
+                var flow = $('<div class="ui ordered steps" style="display:flex; flex-wrap:wrap; margin-top:1em;"></div>');
+                data.steps.forEach(function(step) {
+                    flow.append($('<div class="step"><div class="content"><div class="title"></div></div></div>').find(".title").text(step).end());
+                });
+                result.append(flow);
+                data.warnings.forEach(function(warning) { result.append($("<p></p>").text(warning)); });
+            },
+            error: function(xhr) { result.append($('<div class="ui negative message"></div>').text(xhr.responseText || "Unable to simulate route.")); }
+        });
+    }
     canCreateHTTPProxyRule().done(function(allowed) {
         $("#createHTTPProxyRuleButton").toggle(allowed);
     }).fail(function(error) {

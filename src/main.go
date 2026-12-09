@@ -94,6 +94,9 @@ func main() {
 	}
 
 	/* Main Zoraxy Routines */
+	if err := applyPendingRestore(CONF_FOLDER, *path_database); err != nil {
+		log.Fatalf("Configuration restore failed: %v", err)
+	}
 	if !utils.ValidateListeningAddress(*webUIPort) {
 		fmt.Println("Malformed -port (listening address) paramter. Do you mean -port=:" + *webUIPort + "?")
 		os.Exit(0)
@@ -132,6 +135,7 @@ func main() {
 
 	//Startup all modules, see start.go
 	startupSequence()
+	startBackupScheduler()
 
 	//Initiate APIs
 	requireAuth = !(*noauth)

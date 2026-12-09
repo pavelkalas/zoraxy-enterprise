@@ -520,6 +520,7 @@ func ShutdownSeq() {
 	os.RemoveAll(TMP_FOLDER)
 
 	//Close database
+	stopBackupScheduler()
 	SystemWideLogger.Println("Stopping system database")
 	sysdb.Close()
 

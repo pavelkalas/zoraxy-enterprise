@@ -332,6 +332,8 @@ func handleProxyBackupRestore(w http.ResponseWriter, r *http.Request) {
 	if !requireAdminToolsAccess(w, r) {
 		return
 	}
+	proxyQuotaMu.Lock()
+	defer proxyQuotaMu.Unlock()
 	data, _, err := readProxyBackup(r.FormValue("id"))
 	if err != nil {
 		utils.SendErrorResponse(w, "unable to read selected proxy snapshot")
@@ -350,14 +352,22 @@ func handleProxyBackupRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var previousEndpoint *dynamicproxy.ProxyEndpoint
+	if endpoint.ProxyType == dynamicproxy.ProxyTypeHost {
+		previousEndpoint, _ = dynamicProxyRouter.LoadProxy(endpoint.RootOrMatchingDomain)
+		if previousEndpoint != nil {
+			endpoint.CreatedBy = previousEndpoint.CreatedBy
+		} else if err := checkHTTPProxyQuota(endpoint.CreatedBy, 1); err != nil {
+			utils.SendErrorResponse(w, err.Error())
+			return
+		}
+	}
 	prepared, err := dynamicProxyRouter.PrepareProxyRoute(endpoint)
 	if err != nil {
 		utils.SendErrorResponse(w, "unable to prepare proxy rule from snapshot")
 		return
 	}
-	var previousEndpoint *dynamicproxy.ProxyEndpoint
 	if endpoint.ProxyType == dynamicproxy.ProxyTypeHost {
-		previousEndpoint, _ = dynamicProxyRouter.LoadProxy(endpoint.RootOrMatchingDomain)
 		if previousEndpoint != nil {
 			previousEndpoint.Remove()
 		}

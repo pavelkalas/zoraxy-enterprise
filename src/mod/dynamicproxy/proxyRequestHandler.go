@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"imuslab.com/zoraxy/mod/dynamicproxy/dpcore"
 	"imuslab.com/zoraxy/mod/dynamicproxy/loadbalance"
@@ -366,7 +367,7 @@ func (h *ProxyHandler) vdirRequest(w http.ResponseWriter, r *http.Request, targe
 		NoRemoveHopByHop:               headerRewriteOptions.DisableHopByHopHeaderRemoval,
 		AllowUpgrade:                   target.parent.EnableUpgradeForwarding,
 		Version:                        target.parent.parent.Option.HostVersion,
-		DevelopmentMode:                 target.parent.parent.Option.DevelopmentMode,
+		DevelopmentMode:                target.parent.parent.Option.DevelopmentMode,
 		AltSvc:                         h.Parent.getAltSvcValue(),
 	})
 
@@ -407,6 +408,10 @@ func (router *Router) logRequest(r *http.Request, succ bool, statusCode int, for
 
 	if !endpoint.DisableStatisticCollection {
 		// Collect statistic from request
+		var durationNanos int64
+		if started, ok := r.Context().Value(requestStartKey{}).(time.Time); ok {
+			durationNanos = time.Since(started).Nanoseconds()
+		}
 
 		go func() {
 			countryISOCode := ""
@@ -427,6 +432,7 @@ func (router *Router) logRequest(r *http.Request, succ bool, statusCode int, for
 				RequestURL:                    r.Host + r.URL.EscapedPath(),
 				Target:                        originalHostname,
 				Upstream:                      upstreamHostname,
+				DurationNanos:                 durationNanos,
 			}
 			router.Option.StatisticCollector.RecordRequest(requestInfo)
 		}()

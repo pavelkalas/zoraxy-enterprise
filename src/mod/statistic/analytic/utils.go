@@ -39,6 +39,7 @@ func mergeDailySummaryExports(exports []*statistic.DailySummaryExport) *statisti
 		RequestMethods:  make(map[string]int),
 		Downstreams:     make(map[string]int),
 		Upstreams:       make(map[string]int),
+		DomainMetrics:   make(map[string]statistic.DomainMetric),
 	}
 
 	for _, export := range exports {
@@ -80,6 +81,14 @@ func mergeDailySummaryExports(exports []*statistic.DailySummaryExport) *statisti
 
 		for key, value := range export.Upstreams {
 			mergedExport.Upstreams[key] += value
+		}
+		for key, value := range export.DomainMetrics {
+			metric := mergedExport.DomainMetrics[key]
+			metric.Requests += value.Requests
+			metric.Errors += value.Errors
+			metric.DurationNanos += value.DurationNanos
+			metric.TimedRequests += value.TimedRequests
+			mergedExport.DomainMetrics[key] = metric
 		}
 	}
 

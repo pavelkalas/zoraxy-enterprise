@@ -282,6 +282,7 @@ const (
 
 // A proxy endpoint record, a general interface for handling inbound routing
 type ProxyEndpoint struct {
+	CreatedBy                string                  `json:",omitempty"`
 	ProxyType                ProxyType               //The type of this proxy, see const def
 	RootOrMatchingDomain     string                  //Matching domain for host, also act as key
 	MatchingDomainAlias      []string                //A list of domains that alias to this rule

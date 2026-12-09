@@ -16,6 +16,7 @@ type DailySummaryExport struct {
 	RequestMethods  map[string]int
 	Downstreams     map[string]int
 	Upstreams       map[string]int
+	DomainMetrics   map[string]DomainMetric
 }
 
 func SyncMapToMapStringInt(syncMap *sync.Map) map[string]int {
@@ -56,6 +57,10 @@ func DailySummaryToExport(summary DailySummary) DailySummaryExport {
 	export.RequestMethods = SyncMapToMapStringInt(summary.RequestMethods)
 	export.Downstreams = SyncMapToMapStringInt(summary.DownstreamHostnames)
 	export.Upstreams = SyncMapToMapStringInt(summary.UpstreamHostnames)
+	export.DomainMetrics = make(map[string]DomainMetric, len(summary.DomainMetrics))
+	for key, metric := range summary.DomainMetrics {
+		export.DomainMetrics[key] = metric
+	}
 
 	return export
 }
@@ -82,6 +87,7 @@ func DailySummaryExportToSummary(export DailySummaryExport) DailySummary {
 		RequestMethods:      MapStringIntToSyncMap(export.RequestMethods),
 		DownstreamHostnames: MapStringIntToSyncMap(export.Downstreams),
 		UpstreamHostnames:   MapStringIntToSyncMap(export.Upstreams),
+		DomainMetrics:       make(map[string]DomainMetric, len(export.DomainMetrics)),
 		bounded: boundedCounters{
 			ForwardTypes:        newBoundedCounter(len(export.ForwardTypes)),
 			RequestOrigin:       newBoundedCounter(len(export.RequestOrigin)),
@@ -94,12 +100,17 @@ func DailySummaryExportToSummary(export DailySummaryExport) DailySummary {
 			UpstreamHostnames:   newBoundedCounter(len(export.Upstreams)),
 		},
 	}
+	for key, metric := range export.DomainMetrics {
+		summary.DomainMetrics[key] = metric
+	}
 
 	return summary
 }
 
 // External object function call
 func (c *Collector) GetExportSummary() *DailySummaryExport {
+	c.summaryMu.Lock()
+	defer c.summaryMu.Unlock()
 	exportFormatDailySummary := DailySummaryToExport(*c.DailySummary)
 	return &exportFormatDailySummary
 }

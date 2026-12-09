@@ -1,11 +1,13 @@
 package dynamicproxy
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 /*
@@ -30,7 +32,10 @@ import (
 	- Root router (default site router)
 */
 
+type requestStartKey struct{}
+
 func (h *ProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	r = r.WithContext(context.WithValue(r.Context(), requestStartKey{}, time.Now()))
 	/*
 		Special Routing Rules, bypass most of the limitations
 	*/

@@ -52,6 +52,7 @@ func RegisterHTTPProxyAPIs(authRouter *auth.RouterDef) {
 	authRouter.HandleMutation("/api/proxy/enable", ReverseProxyHandleOnOff)
 	authRouter.HandleMutation("/api/proxy/add", ReverseProxyHandleAddEndpoint)
 	authRouter.HandleFunc("/api/proxy/status", ReverseProxyStatus)
+	authRouter.HandleFunc("/api/proxy/diagnostic", handleProxyDiagnostic)
 	authRouter.HandleFunc("/api/proxy/toggle", ReverseProxyToggleRuleSet)
 	authRouter.HandleFunc("/api/proxy/list", ReverseProxyList)
 	authRouter.HandleFunc("/api/proxy/listTags", ReverseProxyListTags)
@@ -244,13 +245,13 @@ func RegisterStatisticalAPIs(authRouter *auth.RouterDef) {
 
 // Register the APIs for Stream (TCP / UDP) Proxy management functions
 func RegisterStreamProxyAPIs(authRouter *auth.RouterDef) {
-	authRouter.HandleMutation("/api/streamprox/config/add", streamProxyManager.HandleAddProxyConfig)
-	authRouter.HandleMutation("/api/streamprox/config/edit", streamProxyManager.HandleEditProxyConfigs)
-	authRouter.HandleFunc("/api/streamprox/config/list", streamProxyManager.HandleListConfigs)
-	authRouter.HandleMutation("/api/streamprox/config/start", streamProxyManager.HandleStartProxy)
-	authRouter.HandleMutation("/api/streamprox/config/stop", streamProxyManager.HandleStopProxy)
-	authRouter.HandleMutation("/api/streamprox/config/delete", streamProxyManager.HandleRemoveProxy)
-	authRouter.HandleFunc("/api/streamprox/config/status", streamProxyManager.HandleGetProxyStatus)
+	authRouter.HandleMutation("/api/streamprox/config/add", handleStreamProxyAdd)
+	authRouter.HandleMutation("/api/streamprox/config/edit", withStreamProxyLock(streamProxyManager.HandleEditProxyConfigs))
+	authRouter.HandleFunc("/api/streamprox/config/list", withStreamProxyLock(streamProxyManager.HandleListConfigs))
+	authRouter.HandleMutation("/api/streamprox/config/start", withStreamProxyLock(streamProxyManager.HandleStartProxy))
+	authRouter.HandleMutation("/api/streamprox/config/stop", withStreamProxyLock(streamProxyManager.HandleStopProxy))
+	authRouter.HandleMutation("/api/streamprox/config/delete", handleStreamProxyDelete)
+	authRouter.HandleFunc("/api/streamprox/config/status", withStreamProxyLock(streamProxyManager.HandleGetProxyStatus))
 }
 
 // Register the APIs for mDNS service management functions
@@ -565,6 +566,9 @@ func initAPIs(targetMux *http.ServeMux) {
 	authRouter.HandleFunc("/api/geodb/autoUpdate", requirePostForParameter("enable", HandleGeoDBAutoUpdate))
 	authRouter.HandleFunc("/api/conf/export", ExportConfigAsZip)
 	authRouter.HandleFunc("/api/conf/import", ImportConfigFromZip)
+	authRouter.HandleFunc("/api/conf/schedule", handleBackupSchedule)
+	authRouter.HandleMutation("/api/conf/schedule/run", handleRunScheduledBackup)
+	authRouter.HandleFunc("/api/conf/schedule/download", handleDownloadScheduledBackup)
 	authRouter.HandleFunc("/api/log/list", LogViewer.HandleListLog)
 	authRouter.HandleFunc("/api/log/read", LogViewer.HandleReadLog)
 	authRouter.HandleFunc("/api/log/summary", LogViewer.HandleReadLogSummary)

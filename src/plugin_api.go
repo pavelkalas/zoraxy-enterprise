@@ -98,8 +98,8 @@ func RegisterStatisticalRestAPI(authRouter *auth.PluginAuthMiddleware) {
 
 // Register the APIs for Stream (TCP / UDP) Proxy management functions
 func RegisterStreamProxyRestAPI(authRouter *auth.PluginAuthMiddleware) {
-	authRouter.HandleFunc("/api/streamprox/config/list", streamProxyManager.HandleListConfigs)
-	authRouter.HandleFunc("/api/streamprox/config/status", streamProxyManager.HandleGetProxyStatus)
+	authRouter.HandleFunc("/api/streamprox/config/list", withStreamProxyLock(streamProxyManager.HandleListConfigs))
+	authRouter.HandleFunc("/api/streamprox/config/status", withStreamProxyLock(streamProxyManager.HandleGetProxyStatus))
 }
 
 // Register the APIs for mDNS service management functions

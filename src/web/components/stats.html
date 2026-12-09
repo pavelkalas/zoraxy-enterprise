@@ -67,6 +67,12 @@
               </div>
             </div>
         </div>
+        <h3>Traffic by domain</h3>
+        <p>Recorded requests, HTTP status errors (4xx and 5xx), and average handling time. Collection begins with this version; older data is not included. Time includes response handling and is not upstream latency. Rules with statistics disabled and unlogged paths are excluded.</p>
+        <table class="ui celled unstackable table">
+            <thead><tr><th>Domain</th><th>Requests</th><th>4xx / 5xx</th><th>Average handling time</th></tr></thead>
+            <tbody id="stats_domainMetrics"></tbody>
+        </table>
         <!-- Forward Type Data -->
         <h3>Forward Traffic Types</h3>
         <p>Traffic forwarding type classified by their protocols and proxy rules.</p>
@@ -286,6 +292,7 @@
 
             //Render forward type data
             renderForwardTypeCounts(data.ForwardTypes);
+            renderDomainMetrics(data.DomainMetrics);
             
             //Render visitor data
             renderVisitorChart(data.RequestOrigin);
@@ -351,6 +358,7 @@
 
             //Render forward type data
             renderForwardTypeCounts(data.Summary.ForwardTypes);
+            renderDomainMetrics(data.Summary.DomainMetrics);
 
             //Render visitor data
             renderVisitorChart(data.Summary.RequestOrigin);
@@ -370,6 +378,23 @@
             //Render the trend graph
             $("#trendGraphs").show();
             renderTrendGraph(data.Records);
+        });
+   }
+   function renderDomainMetrics(metrics) {
+        var body = $("#stats_domainMetrics").empty();
+        var entries = Object.entries(metrics || {}).sort(function(a, b) { return b[1].Requests - a[1].Requests; });
+        if (!entries.length) {
+            body.append($('<tr><td colspan="4">No domain metrics recorded for this period.</td></tr>'));
+            return;
+        }
+        entries.forEach(function(entry) {
+            var m = entry[1];
+            var row = $("<tr></tr>");
+            row.append($("<td></td>").text(entry[0]));
+            row.append($("<td></td>").text(m.Requests));
+            row.append($("<td></td>").text(m.Errors + " (" + (100 * m.Errors / m.Requests).toFixed(1) + "%)"));
+            row.append($("<td></td>").text(m.TimedRequests ? (m.DurationNanos / m.TimedRequests / 1000000).toFixed(1) + " ms" : "Unavailable"));
+            body.append(row);
         });
    }
 

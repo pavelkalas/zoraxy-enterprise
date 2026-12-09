@@ -17,6 +17,10 @@ import (
 */
 
 func (m *Manager) HandleAddProxyConfig(w http.ResponseWriter, r *http.Request) {
+	m.HandleAddProxyConfigForUser(w, r, "")
+}
+
+func (m *Manager) HandleAddProxyConfigForUser(w http.ResponseWriter, r *http.Request, creator string) {
 	name, err := utils.PostPara(r, "name")
 	if err != nil {
 		utils.SendErrorResponse(w, "name cannot be empty")
@@ -52,7 +56,8 @@ func (m *Manager) HandleAddProxyConfig(w http.ResponseWriter, r *http.Request) {
 	accessRuleUUID, _ := utils.PostPara(r, "accessRuleUUID")
 
 	//Create the target config
-	newConfigUUID := m.NewConfig(&ProxyRelayOptions{
+	newConfigUUID, err := m.NewConfig(&ProxyRelayOptions{
+		CreatedBy:            creator,
 		Name:                 name,
 		ListeningAddr:        strings.TrimSpace(listenAddr),
 		ProxyAddr:            strings.TrimSpace(proxyAddr),
@@ -63,6 +68,11 @@ func (m *Manager) HandleAddProxyConfig(w http.ResponseWriter, r *http.Request) {
 		EnableLogging:        enableLogging,
 		AccessRuleUUID:       accessRuleUUID,
 	})
+	if err != nil {
+		m.logf("Failed to save stream proxy config", err)
+		utils.SendErrorResponse(w, "unable to save stream proxy configuration")
+		return
+	}
 
 	js, _ := json.Marshal(newConfigUUID)
 	utils.SendJSONResponse(w, string(js))

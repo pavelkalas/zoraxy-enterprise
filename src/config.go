@@ -1,7 +1,6 @@
 package main
 
 import (
-	"archive/zip"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
@@ -257,205 +255,79 @@ func GetDefaultRootConfig() (*dynamicproxy.ProxyEndpoint, error) {
 */
 
 func ExportConfigAsZip(w http.ResponseWriter, r *http.Request) {
+	if !requireAdminToolsAccess(w, r) {
+		return
+	}
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	//Include the system database in backup snapshot?
 	includeSysDB, _ := utils.GetBool(r, "includeDB")
+	var snapshotWriter func(io.Writer) error
+	if includeSysDB {
+		var err error
+		snapshotWriter, err = backupDatabaseWriter()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
 
 	// Specify the folder path to be zipped
 	if !utils.FileExists(CONF_FOLDER) {
 		SystemWideLogger.PrintAndLog("Backup", "Configuration folder not found", nil)
+		http.Error(w, "configuration folder not found", http.StatusInternalServerError)
 		return
 	}
 	folderPath := CONF_FOLDER
 
-	// Set the Content-Type header to indicate it's a zip file
-	w.Header().Set("Content-Type", "application/zip")
-	// Set the Content-Disposition header to specify the file name, add timestamp to the filename
-	w.Header().Set("Content-Disposition", "attachment; filename=\"zoraxy-config-"+time.Now().Format("2006-01-02-15-04-05")+".zip\"")
-
-	// Create a zip writer
-	zipWriter := zip.NewWriter(w)
-	defer zipWriter.Close()
-
-	// Walk through the folder and add files to the zip
-	err := filepath.Walk(folderPath, func(filePath string, fileInfo os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-
-		if folderPath == filePath {
-			//Skip root folder
-			return nil
-		}
-
-		// Create a new file in the zip
-		if !utils.IsDir(filePath) {
-			zipFile, err := zipWriter.Create(filePath)
-			if err != nil {
-				return err
-			}
-
-			// Open the file on disk
-			file, err := os.Open(filePath)
-			if err != nil {
-				return err
-			}
-			defer file.Close()
-
-			// Copy the file contents to the zip file
-			_, err = io.Copy(zipFile, file)
-			if err != nil {
-				return err
-			}
-		}
-
-		return nil
-	})
-
-	if includeSysDB {
-		//Also zip in the sysdb
-		zipFile, err := zipWriter.Create("sys.db")
-		if err != nil {
-			SystemWideLogger.PrintAndLog("Backup", "Unable to zip sysdb", err)
-			return
-		}
-
-		// Open the file on disk
-		file, err := os.Open(*path_database)
-		if err != nil {
-			SystemWideLogger.PrintAndLog("Backup", "Unable to open sysdb", err)
-			return
-		}
-		defer file.Close()
-
-		// Copy the file contents to the zip file
-		_, err = io.Copy(zipFile, file)
-		if err != nil {
-			SystemWideLogger.Println(err)
-			return
-		}
-
-	}
-
+	temp, err := os.CreateTemp("", "zoraxy-config-*.zip")
 	if err != nil {
-		// Handle the error and send an HTTP response with the error message
-		http.Error(w, fmt.Sprintf("Failed to zip folder: %v", err), http.StatusInternalServerError)
+		http.Error(w, "unable to create backup", http.StatusInternalServerError)
 		return
+	}
+	defer func() {
+		temp.Close()
+		if err := os.Remove(temp.Name()); err != nil && SystemWideLogger != nil {
+			SystemWideLogger.PrintAndLog("Backup", "Unable to remove temporary backup", err)
+		}
+	}()
+	confAbs, err := filepath.Abs(folderPath)
+	if err != nil {
+		http.Error(w, "invalid configuration directory", http.StatusInternalServerError)
+		return
+	}
+	tempAbs, err := filepath.Abs(temp.Name())
+	if err != nil {
+		http.Error(w, "invalid temporary backup path", http.StatusInternalServerError)
+		return
+	}
+	if relative, err := filepath.Rel(confAbs, tempAbs); err != nil || (relative != ".." && !strings.HasPrefix(relative, ".."+string(os.PathSeparator))) {
+		http.Error(w, "temporary backup must be outside the configuration directory", http.StatusInternalServerError)
+		return
+	}
+	if err := writeConfigBackup(temp, folderPath, snapshotWriter); err != nil {
+		if SystemWideLogger != nil {
+			SystemWideLogger.PrintAndLog("Backup", "Unable to create backup", err)
+		}
+		http.Error(w, "unable to create configuration backup", http.StatusInternalServerError)
+		return
+	}
+	if _, err := temp.Seek(0, io.SeekStart); err != nil {
+		http.Error(w, "unable to read backup", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Disposition", "attachment; filename=\"zoraxy-config-"+time.Now().Format("2006-01-02-15-04-05")+".zip\"")
+	if _, err := io.Copy(w, temp); err != nil && SystemWideLogger != nil {
+		SystemWideLogger.PrintAndLog("Backup", "Unable to send backup", err)
 	}
 }
 
 func ImportConfigFromZip(w http.ResponseWriter, r *http.Request) {
-	// Check if the request is a POST with a file upload
-	if r.Method != http.MethodPost {
-		http.Error(w, "Invalid request method", http.StatusBadRequest)
-		return
-	}
-
-	// Max file size limit (10 MB in this example)
-	r.ParseMultipartForm(10 << 20)
-
-	// Get the uploaded file
-	file, handler, err := r.FormFile("file")
-	if err != nil {
-		http.Error(w, "Failed to retrieve uploaded file", http.StatusInternalServerError)
-		return
-	}
-	defer file.Close()
-
-	if filepath.Ext(handler.Filename) != ".zip" {
-		http.Error(w, "Upload file is not a zip file", http.StatusInternalServerError)
-		return
-	}
-	// Create the target directory to unzip the files
-	targetDir := CONF_FOLDER
-	if utils.FileExists(targetDir) {
-		//Backup the old config to old
-		//backupPath := filepath.Dir(*path_conf) + filepath.Base(*path_conf) + ".old_" + strconv.Itoa(int(time.Now().Unix()))
-		//os.Rename(*path_conf, backupPath)
-		os.Rename(CONF_FOLDER, CONF_FOLDER+".old_"+strconv.Itoa(int(time.Now().Unix())))
-	}
-
-	err = os.MkdirAll(targetDir, os.ModePerm)
-	if err != nil {
-		http.Error(w, fmt.Sprintf("Failed to create target directory: %v", err), http.StatusInternalServerError)
-		return
-	}
-
-	// Open the zip file
-	zipReader, err := zip.NewReader(file, handler.Size)
-	if err != nil {
-		http.Error(w, fmt.Sprintf("Failed to open zip file: %v", err), http.StatusInternalServerError)
-		return
-	}
-
-	restoreDatabase := false
-
-	// Extract each file from the zip archive
-	for _, zipFile := range zipReader.File {
-		// Open the file in the zip archive
-		rc, err := zipFile.Open()
-		if err != nil {
-			http.Error(w, fmt.Sprintf("Failed to open file in zip: %v", err), http.StatusInternalServerError)
-			return
-		}
-		defer rc.Close()
-
-		// Sanitize the file name to prevent path traversal (zip-slip)
-		cleanedName := filepath.Clean(filepath.FromSlash(zipFile.Name))
-		cleanedNameSlash := filepath.ToSlash(cleanedName)
-		fmt.Println("Restoring: " + cleanedNameSlash)
-		if cleanedNameSlash == "sys.db" {
-			//Sysdb replacement. Close the database and restore
-			sysdb.Close()
-			restoreDatabase = true
-		} else if !strings.HasPrefix(cleanedNameSlash, "conf/") {
-			//Malformed zip file.
-			http.Error(w, "Invalid zip file structure or version too old", http.StatusInternalServerError)
-			return
-		}
-
-		// Resolve to absolute path and verify it stays within the target directory
-		absTargetDir, _ := filepath.Abs(targetDir)
-		absFilePath, _ := filepath.Abs(cleanedName)
-		if cleanedNameSlash != "sys.db" && !strings.HasPrefix(absFilePath, absTargetDir+string(os.PathSeparator)) {
-			http.Error(w, "Invalid file path in zip", http.StatusBadRequest)
-			return
-		}
-
-		//Check if parent dir exists
-		if !utils.FileExists(filepath.Dir(cleanedName)) {
-			os.MkdirAll(filepath.Dir(cleanedName), 0775)
-		}
-
-		//Create the file
-		newFile, err := os.Create(cleanedName)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("Failed to create file: %v", err), http.StatusInternalServerError)
-			return
-		}
-		defer newFile.Close()
-
-		// Copy the file contents from the zip to the new file
-		_, err = io.Copy(newFile, rc)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("Failed to extract file from zip: %v", err), http.StatusInternalServerError)
-			return
-		}
-	}
-
-	// Send a success response
-	w.WriteHeader(http.StatusOK)
-	SystemWideLogger.Println("Configuration restored")
-	fmt.Fprintln(w, "Configuration restored")
-
-	if restoreDatabase {
-		go func() {
-			SystemWideLogger.Println("Database altered. Restarting in 3 seconds...")
-			time.Sleep(3 * time.Second)
-			os.Exit(0)
-		}()
-
-	}
-
+	handleConfigRestore(w, r)
 }
 
 func handleLoggerConfig(w http.ResponseWriter, r *http.Request) {

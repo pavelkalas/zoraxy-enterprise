@@ -79,6 +79,15 @@
                         <label>User must change password on next login</label>
                     </div>
                 </div>
+                <div class="ui divider"></div>
+                <h4>Proxy rule quotas</h4>
+                <p>Maximum rules created by this user. Zero means unlimited. Existing rules without a recorded creator are not counted.</p>
+                <div class="two stackable fields">
+                    <div class="field"><label>HTTP proxy rules</label><input id="editHTTPQuota" type="number" min="0" step="1" value="0"></div>
+                    <div class="field"><label>Stream proxy rules</label><input id="editStreamQuota" type="number" min="0" step="1" value="0"></div>
+                </div>
+                <button type="button" class="ui basic button" onclick="saveProxyQuotas();"><i class="save icon"></i> Save Quotas</button>
+                <div class="ui divider"></div>
             </div>
             <button class="ui basic button" onclick="saveUser();"><i class="ui green save icon"></i> Save Changes</button>
             <button class="ui basic button" onclick="cancelEditUser();"><i class="ui grey cancel icon"></i> Cancel</button>
@@ -304,7 +313,7 @@
                 ? '<span class="ui tiny orange label">must change</span>'
                 : '<span style="opacity:0.5;">—</span>';
             var realmDisplay = u.realmID ? escapeHtml(u.realmID) + " / " + escapeHtml(u.directoryUsername) : "Local account";
-            body.append('<tr class="userRow" data-username="' + escapeHtml(u.username) + '" data-email="' + escapeHtml(u.email) + '" data-role="' + escapeHtml(u.role) + '" data-realmid="' + escapeHtml(u.realmID || "local") + '" data-directoryusername="' + escapeHtml(u.directoryUsername || "") + '" data-mustchange="' + (u.mustChangePassword ? '1' : '0') + '" data-domains="' + escapeHtml(domains.join(',')) + '" data-domainsall="' + (u.domainsAll ? '1' : '0') + '" data-tabperms="' + escapeHtml(JSON.stringify(u.tabPermissions || {})) + '">' +
+            body.append('<tr class="userRow" data-username="' + escapeHtml(u.username) + '" data-email="' + escapeHtml(u.email) + '" data-role="' + escapeHtml(u.role) + '" data-realmid="' + escapeHtml(u.realmID || "local") + '" data-directoryusername="' + escapeHtml(u.directoryUsername || "") + '" data-mustchange="' + (u.mustChangePassword ? '1' : '0') + '" data-domains="' + escapeHtml(domains.join(',')) + '" data-domainsall="' + (u.domainsAll ? '1' : '0') + '" data-httpquota="' + escapeHtml(String(u.proxyQuotas.http)) + '" data-streamquota="' + escapeHtml(String(u.proxyQuotas.stream)) + '" data-tabperms="' + escapeHtml(JSON.stringify(u.tabPermissions || {})) + '">' +
                 '<td>' + escapeHtml(u.username) + '</td>' +
                 '<td>' + emailDisplay + '</td>' +
                 '<td>' + escapeHtml(u.role) + '</td>' +
@@ -324,6 +333,8 @@
         $("#editUsernameLabel").text(row.attr("data-username"));
         $("#editEmail").val(row.attr("data-email"));
         $("#editPassword").val("");
+        $("#editHTTPQuota").val(row.attr("data-httpquota"));
+        $("#editStreamQuota").val(row.attr("data-streamquota"));
         $("#editRole").val(row.attr("data-role"));
         var realmID = row.attr("data-realmid") || "local";
         var realmOptionExists = false;
@@ -403,6 +414,23 @@
         });
     }
 
+    function saveProxyQuotas() {
+        $.cjax({
+            url: "/api/users/quotas",
+            method: "POST",
+            data: {
+                username: $("#editOriginalUsername").val(),
+                http: $("#editHTTPQuota").val(),
+                stream: $("#editStreamQuota").val()
+            },
+            success: function(data) {
+                if (data.error !== undefined) { msgbox(data.error, false); return; }
+                msgbox("Proxy quotas updated");
+                loadUsers();
+            }
+        });
+    }
+
     function deleteUser(btn) {
         var row = $(btn).closest(".userRow");
         var username = row.attr("data-username");
@@ -430,6 +458,7 @@
         $("#editRole").html(options);
         $("#newRole").dropdown();
         $("#editRole").dropdown();
+        if (typeof updateAccessPreviewRoles === "function") updateAccessPreviewRoles();
     }
 
     function loadRoles(callback) {

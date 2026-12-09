@@ -432,6 +432,7 @@ func (a *AuthAgent) UnregisterUser(username string) error {
 	a.Database.Delete("auth", "domains/"+username)
 	a.Database.Delete("auth", "domainsall/"+username)
 	a.Database.Delete("auth", "perm/"+username)
+	a.Database.Delete("auth", "proxyquotas/"+username)
 	a.Database.Delete("auth", userRealmLinkKey(username))
 	return nil
 }

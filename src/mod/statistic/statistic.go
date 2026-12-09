@@ -34,6 +34,7 @@ type DailySummary struct {
 	RequestMethods      *sync.Map //Map that hold the HTTP methods (GET / POST / ...) of the requests
 	DownstreamHostnames *sync.Map //Request count of downstream hostname
 	UpstreamHostnames   *sync.Map //Forwarded request count of upstream hostname
+	DomainMetrics       map[string]DomainMetric
 
 	// bounded tracks the logical size of each map above and serializes
 	// the trim path so that high-cardinality request inputs (many unique
@@ -54,6 +55,14 @@ type RequestInfo struct {
 	RequestURL                    string //Request URL
 	Target                        string //Target domain or hostname
 	Upstream                      string ////Upstream domain or hostname, if the request is forwarded to upstream
+	DurationNanos                 int64
+}
+
+type DomainMetric struct {
+	Requests      int64
+	Errors        int64
+	DurationNanos int64
+	TimedRequests int64
 }
 
 type CollectorOption struct {
@@ -191,7 +200,6 @@ func (c *Collector) writeSummary(summaryKey string, summary *DailySummary) {
 			log.Println("[Statistic] Recovered from panic while saving daily summary: ", r)
 		}
 	}()
-
 	saveData := DailySummaryToExport(*summary)
 	err := c.Option.Database.Write("stats", summaryKey, saveData)
 	if err != nil {
@@ -255,6 +263,23 @@ func (c *Collector) RecordRequest(ri RequestInfo) {
 				log.Println("[Statistic] Recovered from panic while recording request: ", r)
 			}
 		}()
+		c.summaryMu.Lock()
+		defer c.summaryMu.Unlock()
+		if ri.Target != "" {
+			key := truncateStatKey(strings.ToLower(ri.Target))
+			metric, exists := c.DailySummary.DomainMetrics[key]
+			if exists || c.Option.MaxEntriesPerStatMap <= 0 || len(c.DailySummary.DomainMetrics) < c.Option.MaxEntriesPerStatMap {
+				metric.Requests++
+				if ri.StatusCode >= 400 && ri.StatusCode < 600 {
+					metric.Errors++
+				}
+				if ri.DurationNanos > 0 {
+					metric.DurationNanos += ri.DurationNanos
+					metric.TimedRequests++
+				}
+				c.DailySummary.DomainMetrics[key] = metric
+			}
+		}
 
 		c.DailySummary.TotalRequest++
 		if ri.Succ {
@@ -365,6 +390,7 @@ func NewDailySummary() *DailySummary {
 		RequestMethods:      &sync.Map{},
 		DownstreamHostnames: &sync.Map{},
 		UpstreamHostnames:   &sync.Map{},
+		DomainMetrics:       make(map[string]DomainMetric),
 		bounded:             newBoundedCounters(),
 	}
 }

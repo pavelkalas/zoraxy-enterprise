@@ -42,17 +42,29 @@
             <br>
             <button class="ui basic button" onclick="downloadConfig();"><i class="ui blue download icon"></i> Download</button>
             <div class="ui divider"></div>
+            <h3>Scheduled Full Backups</h3>
+            <p>Backups contain private keys and credentials. Protect the backup directory and copy backups to a separate, encrypted location. Files are read while Zoraxy runs; changes across files and the database are not a single atomic snapshot.</p>
+            <div class="ui form">
+                <div class="field"><label><input id="scheduledBackupEnabled" type="checkbox"> Enable scheduled backups</label></div>
+                <div class="two fields">
+                    <div class="field"><label>Interval in hours (1-168)</label><input id="scheduledBackupHours" type="number" min="1" max="168" value="24"></div>
+                    <div class="field"><label>Backups to keep (1-30)</label><input id="scheduledBackupRetention" type="number" min="1" max="30" value="7"></div>
+                </div>
+                <button type="button" class="ui basic button" onclick="saveBackupSchedule()">Save Schedule</button>
+                <button type="button" class="ui basic button" onclick="runBackupNow()">Back Up Now</button>
+            </div>
+            <p id="scheduledBackupStatus"></p>
+            <div id="scheduledBackupFiles"></div>
+            <div class="ui divider"></div>
 
             <h3>Restore from Config</h3>
-            <p>You can restore your previous settings and database from a zip file config backup. 
-            <br><b style="color: rgba(255, 0, 0, 0.644);">RESTORE FULL SYSTEM SNAPSHOT WILL CAUSE THE SYSTEM TO SHUTDOWN AFTER COMPLETED. Make sure your Zoraxy is configured to work with systemd to automatic restart Zoraxy after system restore completed.<br>
-                
-            </b></p>
+            <p>Preview the changes before staging a restore. The archive is validated without changing the running configuration. Restart Zoraxy manually to apply a staged restore; the previous configuration and database are retained alongside their original paths.</p>
+            <div class="ui warning message">Full snapshots contain credentials and private keys. Keep backups encrypted and restrict access. Backup covers the configuration directory, BoltDB and system UUID, not startup flags, plugins or static website content.</div>
             <form class="ui form" id="uploadForm" action="/api/conf/import" method="POST" enctype="multipart/form-data">
               <input type="file" name="file" id="fileInput" accept=".zip">
-              <button style="margin-top: 0.6em;" class="ui basic button" type="submit"><i class="ui green upload icon"></i> Restore & Exit</button>
+              <button style="margin-top: 0.6em;" class="ui basic button" type="submit"><i class="ui green upload icon"></i> Preview Restore</button>
             </form>
-            <small>The current config will be backup to ./conf_old{timestamp}. If you screw something up, you can always restore it by ssh to your host and restore the configs from the old folder.</small>
+            <div id="restorePreview" class="ui message" hidden></div>
             <br><br>
             <button class="ui basic button"  style="float: right;" onclick="parent.hideSideWrapper();"><i class="remove icon"></i> Cancel</button>
         </div>
@@ -74,6 +86,53 @@
                 }
             }
 
+            function loadBackupSchedule() {
+                $.getJSON("/api/conf/schedule", function(data) {
+                    if (data.error) { parent.msgbox(data.error, false); return; }
+                    $("#scheduledBackupEnabled").prop("checked", data.schedule.enabled);
+                    $("#scheduledBackupHours").val(data.schedule.intervalHours);
+                    $("#scheduledBackupRetention").val(data.schedule.retention);
+                    $("#scheduledBackupStatus").text("Directory: " + data.directory + ". Last successful backup: " +
+                        (data.status.lastSuccess || "never") + (data.status.lastError ? ". Last error: " + data.status.lastError : ""));
+                    var list = $("#scheduledBackupFiles").empty();
+                    data.files.forEach(function(name) {
+                        list.append($("<div></div>").append($("<a></a>").attr("href", "/api/conf/schedule/download?name=" + encodeURIComponent(name)).text(name)));
+                    });
+                }).fail(function(xhr) { parent.msgbox("Unable to load backup schedule: " + xhr.responseText, false); });
+            }
+
+            function saveBackupSchedule() {
+                $.cjax({
+                    url: "/api/conf/schedule", method: "POST",
+                    data: {
+                        enabled: $("#scheduledBackupEnabled").is(":checked"),
+                        intervalHours: $("#scheduledBackupHours").val(),
+                        retention: $("#scheduledBackupRetention").val()
+                    },
+                    success: function(data) {
+                        if (data.error) { parent.msgbox(data.error, false); return; }
+                        parent.msgbox("Backup schedule saved.");
+                        loadBackupSchedule();
+                    },
+                    error: function(xhr) { parent.msgbox("Unable to save schedule: " + xhr.responseText, false); }
+                });
+            }
+
+            function runBackupNow() {
+                $.cjax({
+                    url: "/api/conf/schedule/run", method: "POST",
+                    success: function(data) {
+                        if (data.error) { parent.msgbox(data.error, false); return; }
+                        parent.msgbox("Backup created.");
+                        loadBackupSchedule();
+                    },
+                    error: function(xhr) {
+                        parent.msgbox("Backup failed: " + xhr.responseText, false);
+                        loadBackupSchedule();
+                    }
+                });
+            }
+
             $("#uploadForm").submit(function(event) {
                 event.preventDefault(); // Prevent the form from submitting normally
 
@@ -83,24 +142,45 @@
                     alert("Missing file.");
                     return;
                 }
-
-                var formData = new FormData();
-                formData.append("file", file);
-
-                $.cjax({
-                    url: "/api/conf/import",
-                    type: "POST",
-                    data: formData,
-                    processData: false, // Not to process the data
-                    contentType: false, // Not to set contentType
-                    success: function(response) {
-                        parent.msgbox("Config restore succeed. Restart Zoraxy to apply changes.");
-                    },
-                    error: function(xhr) {
-                        parent.msgbox("Restore failed: " + xhr.responseText, false, 5000);
+                function upload(confirmRestore, digest) {
+                    var formData = new FormData();
+                    formData.append("file", file);
+                    if (confirmRestore) {
+                        formData.append("confirm", "restore");
+                        formData.append("digest", digest);
                     }
-                });
+                    $.cjax({
+                        url: "/api/conf/import",
+                        type: "POST",
+                        data: formData,
+                        processData: false,
+                        contentType: false,
+                        success: function(response) {
+                            if (response && response.error) {
+                                parent.msgbox("Restore failed: " + response.error, false, 5000);
+                                return;
+                            }
+                            if (response.staged) {
+                                parent.msgbox("Restore staged. Restart Zoraxy to apply it.");
+                                return;
+                            }
+                            var text = response.added + " added, " + response.changed + " changed, " + response.removed + " removed. " +
+                                (response.database ? "Database will be replaced. " : "Database will be kept. ") +
+                                (response.systemUUID ? "System UUID will be replaced." : "System UUID will be kept unless included in configuration.") +
+                                (response.truncated ? " Showing first 200 changes." : "") + "\n" + response.files.join("\n");
+                            $("#restorePreview").prop("hidden", false).css("white-space", "pre-wrap").text(text);
+                            if (confirm("Stage this restore? It will replace configuration on the next restart.")) {
+                                upload(true, response.digest);
+                            }
+                        },
+                        error: function(xhr) {
+                            parent.msgbox("Restore failed: " + xhr.responseText, false, 5000);
+                        }
+                    });
+                }
+                upload(false, "");
             });
+            loadBackupSchedule();
         </script>
     </body>
 </html>

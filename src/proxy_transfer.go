@@ -187,6 +187,8 @@ func handleProxyRuleImport(w http.ResponseWriter, r *http.Request) {
 	}
 	canManageIngress := authAgent.UserHasPermission(r, auth.PermissionIngress) &&
 		!authAgent.UserViewOnly(r, auth.PermissionIngress)
+	proxyQuotaMu.Lock()
+	defer proxyQuotaMu.Unlock()
 	staged, conflicts, newRules, err := prepareImportedProxyRules(username, transfer.Rules, canManageIngress)
 	if err != nil {
 		sendProxyTransferError(w, err.Error())
@@ -225,6 +227,18 @@ func handleProxyRuleImport(w http.ResponseWriter, r *http.Request) {
 		response.RequiresConfirmation = true
 		writeProxyImportResponse(w, response)
 		return
+	}
+	additions := make(map[string]int)
+	for _, rule := range staged {
+		if rule.previous == nil {
+			additions[rule.endpoint.CreatedBy]++
+		}
+	}
+	for owner, count := range additions {
+		if err := checkHTTPProxyQuota(owner, count); err != nil {
+			sendProxyTransferError(w, err.Error())
+			return
+		}
 	}
 	if err := applyImportedProxyRules(staged); err != nil {
 		sendProxyTransferError(w, err.Error())
@@ -319,12 +333,16 @@ func prepareImportedProxyRules(username string, rules []*dynamicproxy.ProxyEndpo
 			}
 		}
 		if secretSource != nil {
+			endpoint.CreatedBy = secretSource.CreatedBy
 			if !canManageIngress && proxyRuleListeningPortsChanged(endpoint, secretSource) {
 				return nil, nil, nil, fmt.Errorf("insufficient ingress permission to change listening ports for proxy rule %s", domain)
 			}
 			preserveProxyRuleSecrets(endpoint, secretSource)
-		} else if !canManageIngress && proxyRuleListeningPortsChanged(endpoint, nil) {
-			return nil, nil, nil, fmt.Errorf("insufficient ingress permission to set listening ports for proxy rule %s", domain)
+		} else {
+			endpoint.CreatedBy = username
+			if !canManageIngress && proxyRuleListeningPortsChanged(endpoint, nil) {
+				return nil, nil, nil, fmt.Errorf("insufficient ingress permission to set listening ports for proxy rule %s", domain)
+			}
 		}
 		if previous != nil || hadConfig {
 			conflicts = append(conflicts, domain)

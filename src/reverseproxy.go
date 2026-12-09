@@ -358,6 +358,22 @@ func ReverseProxyHandleAddEndpoint(w http.ResponseWriter, r *http.Request) {
 		utils.SendErrorResponse(w, "insufficient permission to create proxy rules")
 		return
 	}
+	creator := ""
+	if eptype == "host" {
+		proxyQuotaMu.Lock()
+		defer proxyQuotaMu.Unlock()
+		if requireAuth {
+			creator, err = authAgent.GetUsernameFromRequest(r)
+			if err != nil || creator == "" {
+				http.Error(w, "authentication required", http.StatusUnauthorized)
+				return
+			}
+			if err := checkHTTPProxyQuota(creator, 1); err != nil {
+				utils.SendErrorResponse(w, err.Error())
+				return
+			}
+		}
+	}
 
 	endpoint, err := utils.PostPara(r, "ep")
 	if err != nil {
@@ -510,6 +526,7 @@ func ReverseProxyHandleAddEndpoint(w http.ResponseWriter, r *http.Request) {
 	enableTimeoutRefreshOnActivity, _ := utils.PostBool(r, "enableTimeoutRefreshOnActivity")
 
 	var proxyEndpointCreated *dynamicproxy.ProxyEndpoint
+	previousRoot := dynamicProxyRouter.Root
 	switch eptype {
 	case "host":
 		rootOrMatchingDomain, err := utils.PostPara(r, "rootname")
@@ -531,6 +548,10 @@ func ReverseProxyHandleAddEndpoint(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		if _, err := dynamicProxyRouter.LoadProxy(rootOrMatchingDomain); err == nil {
+			utils.SendErrorResponse(w, "proxy rule already exists")
+			return
+		}
 
 		//Generate a default authenticaion provider
 		authMethod := dynamicproxy.AuthMethodNone
@@ -545,6 +566,7 @@ func ReverseProxyHandleAddEndpoint(w http.ResponseWriter, r *http.Request) {
 
 		//Generate a proxy endpoint object
 		thisProxyEndpoint := dynamicproxy.ProxyEndpoint{
+			CreatedBy: creator,
 			//I/O
 			ProxyType:            dynamicproxy.ProxyTypeHost,
 			RootOrMatchingDomain: rootOrMatchingDomain,
@@ -621,7 +643,10 @@ func ReverseProxyHandleAddEndpoint(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		dynamicProxyRouter.AddProxyRouteToRuntime(preparedEndpoint)
+		if err := dynamicProxyRouter.AddProxyRouteToRuntime(preparedEndpoint); err != nil {
+			utils.SendErrorResponse(w, "unable to activate proxy route: "+err.Error())
+			return
+		}
 		proxyEndpointCreated = &thisProxyEndpoint
 	case "root":
 		//Get the default site options and target
@@ -689,12 +714,17 @@ func ReverseProxyHandleAddEndpoint(w http.ResponseWriter, r *http.Request) {
 	err = SaveReverseProxyConfig(proxyEndpointCreated)
 	if err != nil {
 		SystemWideLogger.PrintAndLog("proxy-config", "Unable to save new proxy rule to file", err)
+		if eptype == "host" {
+			dynamicProxyRouter.ProxyEndpoints.Delete(strings.ToLower(proxyEndpointCreated.RootOrMatchingDomain))
+		} else {
+			dynamicProxyRouter.Root = previousRoot
+		}
+		utils.SendErrorResponse(w, "unable to save proxy configuration")
 		return
 	}
 
 	//Auto-přiřaď nově vytvořenou doménu uživateli, který ji vytvořil,
 	//aby na ni měl oprávnění (neplatí pro admina a uživatele s globálním přístupem).
-	creator, _ := authAgent.GetUsernameFromRequest(r)
 	if creator != "" && authAgent.GetUserRole(creator) != auth.DefaultRoleName && !authAgent.GetUserDomainsAll(creator) {
 		newHost := proxyEndpointCreated.RootOrMatchingDomain
 		if newHost != "" && newHost != "/" {
